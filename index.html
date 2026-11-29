@@ -358,6 +358,18 @@ input[disabled],select.pay-locked{opacity:.65;cursor:not-allowed;}
   justify-content:center;overflow:hidden;color:var(--muted);font-size:.72rem;font-weight:800;text-align:center;flex:none;}
 .vlogo-prev img{width:100%;height:100%;object-fit:contain;padding:5px;}
 .vhint{font-size:.8rem;color:var(--muted);font-weight:700;margin-top:6px;}
+/* logo shape: circle (default) or rounded square */
+.sq{border-radius:12px !important;}
+.vlogo-prev.sq{border-radius:16px !important;}
+/* crop tool */
+.crop-box{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start;margin-top:14px;padding:14px;border-radius:var(--r-sm);background:var(--surface);box-shadow:var(--clay-sm);}
+#cropCv{width:260px;height:260px;max-width:100%;border-radius:14px;cursor:grab;touch-action:none;background:#fff;box-shadow:var(--clay-in);}
+#cropCv.drag{cursor:grabbing;}
+.crop-side{flex:1;min-width:210px;}
+.crop-side label{display:block;font-weight:800;font-size:.8rem;margin:14px 0 6px;color:var(--muted);}
+.crop-side label:first-child{margin-top:0;}
+.crop-side input[type=range]{width:100%;accent-color:var(--lime-deep);}
+.crop-side .segg button{padding:9px 16px;font-size:.92rem;}
 </style>
 </head>
 <body>
@@ -826,7 +838,7 @@ function buildScheduleEditor(key,c){
    the registration form. Home nights at PickleBee show nothing extra.
    ============================================================ */
 function venueLogoOk(u){ u=String(u||''); return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/=]+$/.test(u)||/^https:\/\/[^\s"'<>]+$/.test(u); }
-function venueImg(v,cls){ return (v&&venueLogoOk(v.logo))?`<img${cls?' class="'+cls+'"':''} src="${esc2(v.logo)}" alt="">`:''; }
+function venueImg(v,cls){ if(!(v&&venueLogoOk(v.logo))) return ''; const c=((cls||'')+(v.shape==='square'?' sq':'')).trim(); return `<img${c?' class="'+c+'"':''} src="${esc2(v.logo)}" alt="">`; }
 function venueChipHtml(c){
   const v=c&&c.venue; if(!v||!v.name) return '';
   const img=venueImg(v);
@@ -899,9 +911,11 @@ function showVenueWarning(msg){
 
 /* ---- saved venue list ---- */
 let VENUE_EDIT=null;   // null = list only; {} = new venue; {id,...} = editing
-let VENUE_LOGO='';     // resized logo (data URL) waiting to be saved
-function openVenues(){ VENUE_EDIT=null; VENUE_LOGO=''; renderVenues(); document.getElementById('venuesModal').classList.add('show'); }
-function closeVenues(){ document.getElementById('venuesModal').classList.remove('show'); }
+let VENUE_LOGO='';     // cropped logo (data URL) waiting to be saved
+let VENUE_SHAPE='';    // 'circle' or 'square' (how the new logo was cropped)
+let CROP=null;         // crop tool state while it is open
+function openVenues(){ VENUE_EDIT=null; VENUE_LOGO=''; VENUE_SHAPE=''; CROP=null; renderVenues(); document.getElementById('venuesModal').classList.add('show'); }
+function closeVenues(){ CROP=null; document.getElementById('venuesModal').classList.remove('show'); }
 function venueUsage(id){
   const cats=(DASH&&DASH.categories)||{};
   return Object.keys(cats).filter(k=>cats[k].venue&&cats[k].venue.id===id).map(k=>cats[k].label);
@@ -924,13 +938,14 @@ function renderVenues(){
       <div class="sched-field"><label for="vArea">Area (optional)</label><input type="text" id="vArea" maxlength="40" value="${esc2(e.area||'')}" placeholder="e.g. Battaramulla"></div>
       <div class="sched-field"><label>Logo</label>
         <div class="vlogo-row">
-          <div class="vlogo-prev" id="vLogoPrev">${(VENUE_LOGO||e.logo)&&venueLogoOk(VENUE_LOGO||e.logo)?`<img src="${esc2(VENUE_LOGO||e.logo)}" alt="">`:'No logo'}</div>
+          <div class="vlogo-prev${(VENUE_SHAPE||e.shape)==='square'?' sq':''}" id="vLogoPrev">${(VENUE_LOGO||e.logo)&&venueLogoOk(VENUE_LOGO||e.logo)?`<img src="${esc2(VENUE_LOGO||e.logo)}" alt="">`:'No logo'}</div>
           <div><input type="file" id="vLogo" accept="image/png,image/jpeg,image/webp" onchange="pickVenueLogo(this)">
-          <div class="vhint">PNG, JPG or WEBP. A square logo looks best; it is shrunk automatically.</div></div>
+          <div class="vhint">PNG, JPG or WEBP. After you pick a file you can move, zoom and crop it to a circle or a square.</div></div>
         </div>
+        <div id="vCrop"></div>
       </div>
       <div class="mbtns" style="margin-top:12px">
-        <button class="btn" type="button" onclick="VENUE_EDIT=null;VENUE_LOGO='';renderVenues()">Cancel</button>
+        <button class="btn" type="button" onclick="VENUE_EDIT=null;VENUE_LOGO='';VENUE_SHAPE='';CROP=null;renderVenues()">Cancel</button>
         <button class="btn green" type="button" id="vSaveBtn" onclick="saveVenue()">Save venue</button>
       </div>
     </div>`:`<div class="mbtns" style="margin-top:14px;justify-content:flex-start"><button class="btn green" type="button" onclick="editVenue('')">+ Add venue</button></div>`;
@@ -940,33 +955,115 @@ function renderVenues(){
     <div class="mbtns"><button class="nav-arrow" type="button" onclick="closeVenues()">Close</button></div>`;
 }
 function editVenue(id){
-  VENUE_LOGO='';
+  VENUE_LOGO=''; VENUE_SHAPE=''; CROP=null;
   VENUE_EDIT=id?Object.assign({},venuesList().find(v=>v.id===id)||{}):{};
   renderVenues();
   const n=document.getElementById('vName'); if(n) n.focus();
 }
-// Shrink the logo to at most 256 px in the browser before upload (keeps transparency).
+/* ---- logo crop tool: move, zoom, choose circle or square ---- */
+const CROP_STAGE=260, CROP_BOX=240, CROP_PAD=10;   // canvas size, crop area, margin
 function pickVenueLogo(inp){
   const f=inp.files&&inp.files[0]; if(!f) return;
   if(!/^image\/(png|jpeg|webp)$/.test(f.type)){ toast('Please pick a PNG, JPG or WEBP image'); inp.value=''; return; }
   if(f.size>8*1024*1024){ toast('That image is over 8 MB, please pick a smaller one'); inp.value=''; return; }
   const url=URL.createObjectURL(f), img=new Image();
   img.onload=()=>{
-    const max=192, k=Math.min(1,max/Math.max(img.width,img.height));
-    const w=Math.max(1,Math.round(img.width*k)), h=Math.max(1,Math.round(img.height*k));
-    const cv=document.createElement('canvas'); cv.width=w; cv.height=h;
-    cv.getContext('2d').drawImage(img,0,0,w,h);
-    let out=cv.toDataURL('image/webp',0.85);
-    if(!/^data:image\/webp/.test(out)) out=cv.toDataURL('image/png');
     URL.revokeObjectURL(url);
-    if(out.length>30000){ toast('That logo is too detailed to store, try a simpler or smaller image'); inp.value=''; return; }
-    VENUE_LOGO=out;
-    document.getElementById('vLogoPrev').innerHTML=`<img src="${out}" alt="">`;
+    const fit=Math.min(CROP_BOX/img.width,CROP_BOX/img.height);   // whole logo visible to start with
+    CROP={img:img,w:img.width,h:img.height,fit:fit,s:fit,cx:CROP_STAGE/2,cy:CROP_STAGE/2,shape:(VENUE_EDIT&&VENUE_EDIT.shape==='square')?'square':'circle'};
+    openCrop();
   };
   img.onerror=()=>{ URL.revokeObjectURL(url); toast('Could not read that image'); inp.value=''; };
   img.src=url;
 }
+function openCrop(){
+  const host=document.getElementById('vCrop'); if(!host||!CROP) return;
+  host.innerHTML=`<div class="crop-box">
+    <canvas id="cropCv" width="${CROP_STAGE}" height="${CROP_STAGE}" aria-label="Drag to position the logo"></canvas>
+    <div class="crop-side">
+      <label>Shape</label>
+      <div class="segg">
+        <button type="button" id="cropShapeCircle" onclick="cropShape('circle')">Circle</button>
+        <button type="button" id="cropShapeSquare" onclick="cropShape('square')">Square</button>
+      </div>
+      <label for="cropZoom">Zoom</label>
+      <input type="range" id="cropZoom" min="30" max="400" value="100" oninput="cropZoom(this.value)">
+      <div class="vhint">Drag the image to move it. Grey squares show see-through areas.</div>
+      <div class="mbtns" style="justify-content:flex-start;margin-top:14px">
+        <button class="btn" type="button" onclick="cropCancel()">Cancel</button>
+        <button class="btn green" type="button" id="cropUse" onclick="cropApply()">Use this crop</button>
+      </div>
+    </div></div>`;
+  const cv=document.getElementById('cropCv');
+  let drag=null;
+  cv.onpointerdown=e=>{ drag={x:e.clientX,y:e.clientY,cx:CROP.cx,cy:CROP.cy}; cv.setPointerCapture(e.pointerId); cv.classList.add('drag'); };
+  cv.onpointermove=e=>{
+    if(!drag||!CROP) return;
+    const k=CROP_STAGE/cv.getBoundingClientRect().width;
+    CROP.cx=drag.cx+(e.clientX-drag.x)*k; CROP.cy=drag.cy+(e.clientY-drag.y)*k;
+    cropClamp(); cropDraw();
+  };
+  const end=()=>{ drag=null; cv.classList.remove('drag'); };
+  cv.onpointerup=end; cv.onpointercancel=end;
+  cv.onwheel=e=>{ e.preventDefault(); const z=document.getElementById('cropZoom'); z.value=Math.max(30,Math.min(400,Number(z.value)+(e.deltaY<0?8:-8))); cropZoom(z.value); };
+  cropShape(CROP.shape);
+}
+function cropClamp(){   // keep at least part of the image inside the crop area
+  CROP.cx=Math.max(CROP_PAD,Math.min(CROP_STAGE-CROP_PAD,CROP.cx));
+  CROP.cy=Math.max(CROP_PAD,Math.min(CROP_STAGE-CROP_PAD,CROP.cy));
+}
+function cropZoom(v){ if(!CROP) return; CROP.s=CROP.fit*Number(v)/100; cropDraw(); }
+function cropShape(sh){
+  if(!CROP) return; CROP.shape=sh;
+  const c=document.getElementById('cropShapeCircle'), q=document.getElementById('cropShapeSquare');
+  if(c) c.classList.toggle('sel',sh==='circle'); if(q) q.classList.toggle('sel',sh==='square');
+  cropDraw();
+}
+function cropShapePath(g,x,y,size,shape){
+  if(shape==='circle'){ g.moveTo(x+size,y+size/2); g.arc(x+size/2,y+size/2,size/2,0,Math.PI*2); }
+  else { const r=size*0.08; g.moveTo(x+r,y); g.arcTo(x+size,y,x+size,y+size,r); g.arcTo(x+size,y+size,x,y+size,r); g.arcTo(x,y+size,x,y,r); g.arcTo(x,y,x+size,y,r); g.closePath(); }
+}
+function cropDraw(){
+  const cv=document.getElementById('cropCv'); if(!cv||!CROP) return;
+  const g=cv.getContext('2d'), S=CROP_STAGE;
+  g.clearRect(0,0,S,S);
+  g.fillStyle='#fff'; g.fillRect(0,0,S,S);
+  g.fillStyle='#e6ebe5';
+  for(let y=0;y<S;y+=13) for(let x=((y/13)%2)*13;x<S;x+=26) g.fillRect(x,y,13,13);
+  const w=CROP.w*CROP.s, h=CROP.h*CROP.s;
+  g.drawImage(CROP.img,CROP.cx-w/2,CROP.cy-h/2,w,h);
+  g.save(); g.beginPath(); g.rect(0,0,S,S); cropShapePath(g,CROP_PAD,CROP_PAD,CROP_BOX,CROP.shape);
+  g.fillStyle='rgba(28,42,31,.58)'; g.fill('evenodd'); g.restore();
+  g.beginPath(); cropShapePath(g,CROP_PAD,CROP_PAD,CROP_BOX,CROP.shape);
+  g.strokeStyle='#fff'; g.lineWidth=2; g.stroke();
+}
+function cropCancel(){
+  CROP=null; const host=document.getElementById('vCrop'); if(host) host.innerHTML='';
+  const f=document.getElementById('vLogo'); if(f) f.value='';
+}
+// Render the crop area to a small image (transparent outside a circle) and keep it under the size the server accepts.
+function cropApply(){
+  if(!CROP) return;
+  for(const size of [192,160,128,96]){
+    const cv=document.createElement('canvas'); cv.width=size; cv.height=size;
+    const g=cv.getContext('2d'), k=size/CROP_BOX, w=CROP.w*CROP.s*k, h=CROP.h*CROP.s*k;
+    g.beginPath(); cropShapePath(g,0,0,size,CROP.shape); g.clip();
+    g.drawImage(CROP.img,(CROP.cx-CROP_PAD)*k-w/2,(CROP.cy-CROP_PAD)*k-h/2,w,h);
+    let out=cv.toDataURL('image/webp',0.85);
+    if(!/^data:image\/webp/.test(out)) out=cv.toDataURL('image/png');
+    if(out.length<=30000){
+      VENUE_LOGO=out; VENUE_SHAPE=CROP.shape;
+      const prev=document.getElementById('vLogoPrev');
+      if(prev){ prev.classList.toggle('sq',CROP.shape==='square'); prev.innerHTML='<img src="'+out+'" alt="">'; }
+      CROP=null; const host=document.getElementById('vCrop'); if(host) host.innerHTML='';
+      const f=document.getElementById('vLogo'); if(f) f.value='';
+      return;
+    }
+  }
+  toast('That logo is too detailed to store, try a simpler image');
+}
 async function saveVenue(){
+  if(CROP){ toast('Finish the crop first: tap "Use this crop" or Cancel'); return; }
   const e=VENUE_EDIT||{};
   const name=document.getElementById('vName').value.trim().replace(/\s+/g,' ');
   const area=document.getElementById('vArea').value.trim().replace(/\s+/g,' ');
@@ -977,11 +1074,11 @@ async function saveVenue(){
   if(!logo&&!confirm('Save without a logo? Website 1 will show the venue name only.')) return;
   const btn=document.getElementById('vSaveBtn'); if(btn){ btn.disabled=true; btn.textContent='Saving…'; }
   try{
-    const res=await fetch(BACKEND_URL,{method:'POST',body:JSON.stringify({action:'saveVenue',id:e.id||'',name:name,area:area,logo:VENUE_LOGO||''})});
+    const res=await fetch(BACKEND_URL,{method:'POST',body:JSON.stringify({action:'saveVenue',id:e.id||'',name:name,area:area,logo:VENUE_LOGO||'',shape:VENUE_LOGO?VENUE_SHAPE:''})});
     const out=await res.json();
     if(!out.ok){ toast(out.error||'Could not save the venue'); if(btn){ btn.disabled=false; btn.textContent='Save venue'; } return; }
     DASH.venues=out.venues||DASH.venues;
-    VENUE_EDIT=null; VENUE_LOGO='';
+    VENUE_EDIT=null; VENUE_LOGO=''; VENUE_SHAPE='';
     toast('Venue saved'); renderVenues();
     await loadDashboard();
   }catch(err){ toast('Network error'); if(btn){ btn.disabled=false; btn.textContent='Save venue'; } }
