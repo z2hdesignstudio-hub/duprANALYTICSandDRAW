@@ -331,6 +331,33 @@ input[disabled],select.pay-locked{opacity:.65;cursor:not-allowed;}
   box-shadow:var(--clay-sm);}
 .reset-sched-btn:hover{color:var(--ink);}
 .resched-note{margin-top:12px;font-size:.85rem;font-weight:700;color:var(--orange);}
+
+/* Venues (away nights) */
+.venue-chip{display:flex;width:fit-content;align-items:center;gap:7px;margin:8px 0 2px;padding:4px 11px 4px 4px;border-radius:99px;
+  background:#e3f7f7;color:#0a6f6f;font-weight:800;font-size:.8rem;box-shadow:var(--clay-sm);max-width:100%;}
+.venue-chip img{width:24px;height:24px;border-radius:50%;object-fit:contain;background:#fff;flex:none;}
+.venue-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.venue-chip.noimg{padding-left:11px;}
+.venue-pick{font-family:'Nunito',sans-serif;font-weight:700;font-size:.95rem;color:var(--ink);padding:11px 14px;border:none;
+  border-radius:var(--r-sm);background:var(--surface-2);box-shadow:var(--clay-in);outline:none;min-width:230px;max-width:100%;}
+.venue-now{display:flex;align-items:center;gap:12px;margin-bottom:14px;font-weight:700;}
+.venue-now img{width:52px;height:52px;border-radius:50%;object-fit:contain;background:#fff;padding:4px;box-shadow:var(--clay-sm);flex:none;}
+.venue-now small{display:block;color:var(--muted);font-weight:700;font-size:.82rem;}
+.vlist{display:flex;flex-direction:column;gap:10px;margin:6px 0 4px;}
+.vrow{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:var(--r-sm);background:var(--surface-2);box-shadow:var(--clay-sm);}
+.vrow img,.vrow .vnoimg{width:44px;height:44px;border-radius:50%;object-fit:contain;background:#fff;padding:3px;flex:none;}
+.vrow .vnoimg{display:flex;align-items:center;justify-content:center;font-family:'Fredoka';font-weight:700;color:var(--muted);}
+.vrow .vtxt{flex:1;min-width:0;font-weight:800;}
+.vrow .vtxt small{display:block;color:var(--muted);font-weight:700;font-size:.8rem;}
+.vrow .vact{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;}
+.vform{margin-top:8px;padding:16px;border-radius:var(--r-sm);background:var(--surface-2);box-shadow:var(--clay-in);}
+.vform .sched-field{margin-bottom:12px;}
+.vform .sched-field input[type=text]{width:100%;}
+.vlogo-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
+.vlogo-prev{width:72px;height:72px;border-radius:50%;background:#fff;box-shadow:var(--clay-sm);display:flex;align-items:center;
+  justify-content:center;overflow:hidden;color:var(--muted);font-size:.72rem;font-weight:800;text-align:center;flex:none;}
+.vlogo-prev img{width:100%;height:100%;object-fit:contain;padding:5px;}
+.vhint{font-size:.8rem;color:var(--muted);font-weight:700;margin-top:6px;}
 </style>
 </head>
 <body>
@@ -351,7 +378,8 @@ input[disabled],select.pay-locked{opacity:.65;cursor:not-allowed;}
       <select id="weekDropdown" onchange="onWeekDropdownChange()"></select>
       <button class="nav-arrow" onclick="nextWeek()">›</button>
       <button type="button" class="hold-btn" id="holdWeekBtn" onclick="toggleWeekHold()">Pause week</button>
-      <button type="button" class="post-btn" id="postUpdateBtn" onclick="openPostUpdate()">📣 Post update</button>
+      <button type="button" class="post-btn" id="postUpdateBtn" onclick="openPostUpdate()">Post update</button>
+      <button type="button" class="post-btn" id="venuesBtn" onclick="openVenues()">Venues</button>
       <button type="button" role="switch" aria-checked="false" class="early-switch" id="earlyOpenBtn" onclick="toggleEarlyOpen()">
         <span class="es-text"><b>Open next week early</b><small id="earlyOpenHint">Loading…</small></span>
         <span class="es-track"><span class="es-knob"></span></span>
@@ -395,6 +423,11 @@ input[disabled],select.pay-locked{opacity:.65;cursor:not-allowed;}
     </div>
     <div class="post-note">Open WhatsApp lets you pick the group and press send. You can edit the text above first. Changing the options above rebuilds it.</div>
   </div>
+</div>
+
+<!-- Venues list (away nights): add once, then pick per event -->
+<div class="modal" id="venuesModal" onclick="if(event.target===this)closeVenues()">
+  <div class="msheet" id="venuesSheet"></div>
 </div>
 
 <!-- Draw config popup -->
@@ -681,6 +714,7 @@ function renderCardGrid(){
       ${c.overridden?'<div class="resched-tag">Rescheduled</div>':''}
       <div class="card2-title">${c.label}</div>
       <div class="card2-meta"><b>${dayAbbrev(c.dayName)} · ${c.date}</b><br>${c.time}</div>
+      ${venueChipHtml(c)}
       <div class="card2-rule">${ruleText(c)}</div>
       <div class="card2-bottom">
         ${otpHtml}
@@ -730,6 +764,7 @@ function renderDetail(){
   const hb=holdBannerHtml(c);
   if(hb){ const d=document.createElement('div'); d.innerHTML=hb; container.appendChild(d.firstChild); }
   container.appendChild(buildScheduleEditor(key,c));
+  container.appendChild(buildVenueEditor(key,c));
   const card=buildCatCard(key);
   card.id='catcard-'+key;
   container.appendChild(card);
@@ -782,6 +817,189 @@ function buildScheduleEditor(key,c){
   `;
   return wrap;
 }
+/* ============================================================
+   VENUES (away nights)
+   An event can be played at another venue for one week. The venue is
+   picked from a saved list (name, area, logo); next week the event is
+   back at PickleBee automatically. Website 1 then shows the venue logo
+   in the card corner, the venue name under the time, and a notice on
+   the registration form. Home nights at PickleBee show nothing extra.
+   ============================================================ */
+function venueLogoOk(u){ u=String(u||''); return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/=]+$/.test(u)||/^https:\/\/[^\s"'<>]+$/.test(u); }
+function venueImg(v,cls){ return (v&&venueLogoOk(v.logo))?`<img${cls?' class="'+cls+'"':''} src="${esc2(v.logo)}" alt="">`:''; }
+function venueChipHtml(c){
+  const v=c&&c.venue; if(!v||!v.name) return '';
+  const img=venueImg(v);
+  return `<div class="venue-chip${img?'':' noimg'}" title="Played at ${esc2(v.name)} this week">${img}<span>${esc2(v.name)}</span></div>`;
+}
+function venuesList(){ return (DASH&&Array.isArray(DASH.venues))?DASH.venues:[]; }
+
+function buildVenueEditor(key,c){
+  const wrap=document.createElement('div');
+  wrap.className='sched-editor';
+  const v=c.venue&&c.venue.name?c.venue:null;
+  const now=v
+    ? `<div class="venue-now">${venueImg(v)}<div>${esc2(v.name)}<small>${v.area?esc2(v.area)+' · ':''}this week only</small></div></div>`
+    : `<div class="venue-now"><div>PickleBee by 71<small>Home venue</small></div></div>`;
+  if(isPastWeek()){
+    wrap.innerHTML=`<h3>Venue</h3>${now}<div style="font-size:.82rem;color:var(--muted);font-style:italic;font-weight:700;">Venue changes are only available for the current week.</div>`;
+    return wrap;
+  }
+  const opts=['<option value="">PickleBee by 71 (home)</option>']
+    .concat(venuesList().map(x=>`<option value="${esc2(x.id)}"${v&&v.id===x.id?' selected':''}>${esc2(x.name)}${x.area?' · '+esc2(x.area):''}</option>`));
+  wrap.innerHTML=`
+    <h3>Venue</h3>
+    ${now}
+    <div class="sched-row">
+      <div class="sched-field">
+        <label for="venuePick">Played at</label>
+        <select class="venue-pick" id="venuePick">${opts.join('')}</select>
+      </div>
+      <button class="save-sched-btn" id="saveVenueBtn" onclick="saveEventVenue()">Save</button>
+      <button class="reset-sched-btn" type="button" onclick="openVenues()">Manage venues</button>
+    </div>
+    ${v?'<div class="resched-note">This event is at '+esc2(v.name)+' for this week only. Next week it is back at PickleBee automatically.</div>':''}`;
+  return wrap;
+}
+
+async function saveEventVenue(force){
+  const key=CURRENT_DETAIL_KEY, c=DASH.categories[key];
+  const id=document.getElementById('venuePick').value;
+  const cur=(c.venue&&c.venue.id)||'';
+  if(id===cur){ toast('No change'); return; }
+  const btn=document.getElementById('saveVenueBtn');
+  if(btn){ btn.disabled=true; btn.textContent='Saving…'; }
+  try{
+    const res=await fetch(BACKEND_URL,{method:'POST',body:JSON.stringify({action:'setEventVenue',week:DASH.week,category:key,venueId:id,force:!!force})});
+    const out=await res.json();
+    if(!out.ok){
+      if(btn){ btn.disabled=false; btn.textContent='Save'; }
+      if(out.needConfirm){ showVenueWarning(out.error); return; }
+      toast(out.error||'Could not save the venue');
+      return;
+    }
+    toast(id?'Venue saved for this week':'Back at PickleBee');
+    await loadDashboard();
+    if(document.getElementById('screenDetail').classList.contains('active')) renderDetail();
+  }catch(e){
+    toast('Network error');
+    if(btn){ btn.disabled=false; btn.textContent='Save'; }
+  }
+}
+
+// Players already registered: ask on the page (not a browser popup) before moving the event.
+function showVenueWarning(msg){
+  let w=document.getElementById('venueWarn');
+  if(!w){ w=document.createElement('div'); w.id='venueWarn'; w.className='hold-banner'; w.style.marginTop='14px';
+    document.getElementById('saveVenueBtn').closest('.sched-editor').appendChild(w); }
+  w.innerHTML=`<div>${esc2(msg)}</div><div class="mbtns" style="margin-top:10px">
+    <button class="btn" type="button" onclick="document.getElementById('venueWarn').remove()">Cancel</button>
+    <button class="btn green" type="button" onclick="document.getElementById('venueWarn').remove();saveEventVenue(true)">Change venue anyway</button></div>`;
+}
+
+/* ---- saved venue list ---- */
+let VENUE_EDIT=null;   // null = list only; {} = new venue; {id,...} = editing
+let VENUE_LOGO='';     // resized logo (data URL) waiting to be saved
+function openVenues(){ VENUE_EDIT=null; VENUE_LOGO=''; renderVenues(); document.getElementById('venuesModal').classList.add('show'); }
+function closeVenues(){ document.getElementById('venuesModal').classList.remove('show'); }
+function venueUsage(id){
+  const cats=(DASH&&DASH.categories)||{};
+  return Object.keys(cats).filter(k=>cats[k].venue&&cats[k].venue.id===id).map(k=>cats[k].label);
+}
+function renderVenues(){
+  const sh=document.getElementById('venuesSheet');
+  const list=venuesList();
+  const rows=list.length?list.map(v=>{
+    const used=venueUsage(v.id);
+    return `<div class="vrow">${venueImg(v)||'<div class="vnoimg">?</div>'}
+      <div class="vtxt">${esc2(v.name)}<small>${v.area?esc2(v.area):'No area added'}${used.length?' · this week: '+esc2(used.join(', ')):''}</small></div>
+      <div class="vact"><button class="hold-btn sm" type="button" onclick="editVenue('${esc2(v.id)}')">Edit</button>
+      <button class="hold-btn sm" type="button" onclick="removeVenue('${esc2(v.id)}')">Remove</button></div></div>`;
+  }).join(''):'<div class="vhint">No venues yet. Add the first one below.</div>';
+  const e=VENUE_EDIT;
+  const form=e?`
+    <div class="vform">
+      <h3 style="margin-top:0">${e.id?'Edit venue':'New venue'}</h3>
+      <div class="sched-field"><label for="vName">Venue name</label><input type="text" id="vName" maxlength="60" value="${esc2(e.name||'')}" placeholder="e.g. Lakeside Courts"></div>
+      <div class="sched-field"><label for="vArea">Area (optional)</label><input type="text" id="vArea" maxlength="40" value="${esc2(e.area||'')}" placeholder="e.g. Battaramulla"></div>
+      <div class="sched-field"><label>Logo</label>
+        <div class="vlogo-row">
+          <div class="vlogo-prev" id="vLogoPrev">${(VENUE_LOGO||e.logo)&&venueLogoOk(VENUE_LOGO||e.logo)?`<img src="${esc2(VENUE_LOGO||e.logo)}" alt="">`:'No logo'}</div>
+          <div><input type="file" id="vLogo" accept="image/png,image/jpeg,image/webp" onchange="pickVenueLogo(this)">
+          <div class="vhint">PNG, JPG or WEBP. A square logo looks best; it is shrunk automatically.</div></div>
+        </div>
+      </div>
+      <div class="mbtns" style="margin-top:12px">
+        <button class="btn" type="button" onclick="VENUE_EDIT=null;VENUE_LOGO='';renderVenues()">Cancel</button>
+        <button class="btn green" type="button" id="vSaveBtn" onclick="saveVenue()">Save venue</button>
+      </div>
+    </div>`:`<div class="mbtns" style="margin-top:14px;justify-content:flex-start"><button class="btn green" type="button" onclick="editVenue('')">+ Add venue</button></div>`;
+  sh.innerHTML=`<h2>Venues</h2>
+    <div class="msub">Saved venues for away nights. Pick one on an event to move it there for that week. PickleBee by 71 is the home venue and is always available.</div>
+    <div class="vlist">${rows}</div>${form}
+    <div class="mbtns"><button class="nav-arrow" type="button" onclick="closeVenues()">Close</button></div>`;
+}
+function editVenue(id){
+  VENUE_LOGO='';
+  VENUE_EDIT=id?Object.assign({},venuesList().find(v=>v.id===id)||{}):{};
+  renderVenues();
+  const n=document.getElementById('vName'); if(n) n.focus();
+}
+// Shrink the logo to at most 256 px in the browser before upload (keeps transparency).
+function pickVenueLogo(inp){
+  const f=inp.files&&inp.files[0]; if(!f) return;
+  if(!/^image\/(png|jpeg|webp)$/.test(f.type)){ toast('Please pick a PNG, JPG or WEBP image'); inp.value=''; return; }
+  if(f.size>8*1024*1024){ toast('That image is over 8 MB, please pick a smaller one'); inp.value=''; return; }
+  const url=URL.createObjectURL(f), img=new Image();
+  img.onload=()=>{
+    const max=192, k=Math.min(1,max/Math.max(img.width,img.height));
+    const w=Math.max(1,Math.round(img.width*k)), h=Math.max(1,Math.round(img.height*k));
+    const cv=document.createElement('canvas'); cv.width=w; cv.height=h;
+    cv.getContext('2d').drawImage(img,0,0,w,h);
+    let out=cv.toDataURL('image/webp',0.85);
+    if(!/^data:image\/webp/.test(out)) out=cv.toDataURL('image/png');
+    URL.revokeObjectURL(url);
+    if(out.length>30000){ toast('That logo is too detailed to store, try a simpler or smaller image'); inp.value=''; return; }
+    VENUE_LOGO=out;
+    document.getElementById('vLogoPrev').innerHTML=`<img src="${out}" alt="">`;
+  };
+  img.onerror=()=>{ URL.revokeObjectURL(url); toast('Could not read that image'); inp.value=''; };
+  img.src=url;
+}
+async function saveVenue(){
+  const e=VENUE_EDIT||{};
+  const name=document.getElementById('vName').value.trim().replace(/\s+/g,' ');
+  const area=document.getElementById('vArea').value.trim().replace(/\s+/g,' ');
+  if(name.length<2){ toast('Please enter the venue name'); return; }
+  if(/pickle\s*bee/i.test(name)&&!e.id){ toast('PickleBee by 71 is already the home venue'); return; }
+  if(venuesList().some(v=>v.id!==e.id&&v.name.toLowerCase()===name.toLowerCase())){ toast('A venue with that name already exists'); return; }
+  const logo=VENUE_LOGO||e.logo||'';
+  if(!logo&&!confirm('Save without a logo? Website 1 will show the venue name only.')) return;
+  const btn=document.getElementById('vSaveBtn'); if(btn){ btn.disabled=true; btn.textContent='Saving…'; }
+  try{
+    const res=await fetch(BACKEND_URL,{method:'POST',body:JSON.stringify({action:'saveVenue',id:e.id||'',name:name,area:area,logo:VENUE_LOGO||''})});
+    const out=await res.json();
+    if(!out.ok){ toast(out.error||'Could not save the venue'); if(btn){ btn.disabled=false; btn.textContent='Save venue'; } return; }
+    DASH.venues=out.venues||DASH.venues;
+    VENUE_EDIT=null; VENUE_LOGO='';
+    toast('Venue saved'); renderVenues();
+    await loadDashboard();
+  }catch(err){ toast('Network error'); if(btn){ btn.disabled=false; btn.textContent='Save venue'; } }
+}
+async function removeVenue(id){
+  const v=venuesList().find(x=>x.id===id); if(!v) return;
+  const used=venueUsage(id);
+  if(used.length){ toast(v.name+' is set on '+used.join(', ')+' this week. Move those events first.'); return; }
+  if(!confirm('Remove '+v.name+' from the venue list? Past weeks keep showing it.')) return;
+  try{
+    const res=await fetch(BACKEND_URL,{method:'POST',body:JSON.stringify({action:'removeVenue',id:id})});
+    const out=await res.json();
+    if(!out.ok){ toast(out.error||'Could not remove the venue'); return; }
+    DASH.venues=out.venues||venuesList().filter(x=>x.id!==id);
+    toast('Venue removed'); renderVenues();
+  }catch(e){ toast('Network error'); }
+}
+
 function toDateInputStr(d){ return Utilities_formatLocalDate(d); }
 function Utilities_formatLocalDate(d){
   const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), day=String(d.getDate()).padStart(2,'0');
@@ -873,7 +1091,7 @@ function buildCatCard(key){
   const exportBtnHtml = c.drawCommitted
     ? `<button class="drawbtn" onclick="exportDuprCsv('${key}')">Export to DUPR (.csv)</button>`
     : '';
-  const postBtnHtml = past ? '' : `<button class="post-btn" onclick="openPostUpdate('${key}')">📣 Post update</button>`;
+  const postBtnHtml = past ? '' : `<button class="post-btn" onclick="openPostUpdate('${key}')">Post update</button>`;
   const holdBtnHtml = canHold(c) ? `<button class="hold-btn${c.paused?' is-held':''}" onclick="toggleEventHold('${key}')">${c.paused?'Resume event':'Pause event'}</button>` : '';
   const addBtnHtml = past ? '' : `<button class="addbtn" onclick="addSlot('${key}')">+ ${addLabel}</button>`;
   card.innerHTML=`
@@ -1694,6 +1912,8 @@ function waWhen(c){
 }
 function waNoun(n){ return n===1?'spot':'spots'; }
 function waNumWord(n){ return ({1:'one',2:'two',3:'three',4:'four',5:'five'})[n]||String(n); }
+// Away nights only: "Lakeside Courts, Battaramulla". Home nights at PickleBee add nothing.
+function waVenue(c){ const v=c&&c.venue; return (v&&v.name)?(v.name+(v.area?', '+v.area:'')):''; }
 function buildCategoryMessage(key,showNames,showLink){
   const c=DASH.categories[key]; const L=[];
   const entries=waEntries(c), when=waWhen(c), name=waCatName(c).replace(' · ',' ');
@@ -1702,6 +1922,7 @@ function buildCategoryMessage(key,showNames,showLink){
   // Header: "<Event> listings for today." then the optional schedule note
   L.push(name+' listings for '+when.replace(/^on /,'')+'.'+(noteLines.length?' '+noteLines[0]:''));
   noteLines.slice(1).forEach(x=>L.push(x));
+  const vl=waVenue(c); if(vl) L.push('Venue: '+vl);
   if(showNames){
     L.push('');
     const total=Math.max(c.limit||0,entries.length);
@@ -1721,17 +1942,18 @@ function buildCategoryMessage(key,showNames,showLink){
 }
 function buildDigestMessage(showNames,showLink){
   const L=[]; const keys=sortedCategoryKeys();
-  L.push('🐝 *PickleBee DUPR Night · '+weekLabelFor(DASH.week)+'*');
+  L.push('*PickleBee DUPR Night · '+weekLabelFor(DASH.week)+'*');
   L.push("Who's in so far:");
   let lastDay=null;
   keys.forEach(key=>{
     const c=DASH.categories[key];
     if(c.paused) return;
-    if(c.day!==lastDay){ L.push(''); L.push('📅 *'+waDay(c)+'*'); lastDay=c.day; }
+    if(c.day!==lastDay){ L.push(''); L.push('*'+waDay(c)+'*'); lastDay=c.day; }
     const full=(c.limit||0)>0 && (c.filled||0)>=c.limit;
     const left=Math.max(0,(c.limit||0)-(c.filled||0));
     const status = full ? 'FULL' : (c.filled+'/'+c.limit+(left<=3?' · *'+left+' left!*':''));
     L.push('▪ '+waCatName(c)+' · '+waTime(c.time)+' · '+status);
+    const vl=waVenue(c); if(vl) L.push('   at '+vl);
     if(showNames){
       const e=waEntries(c);
       if(e.length) L.push('   '+e.join(', '));
