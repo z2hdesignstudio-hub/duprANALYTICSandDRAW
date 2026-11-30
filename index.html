@@ -19,7 +19,7 @@
   --r:24px;--r-sm:13px;
 }
 *{box-sizing:border-box;margin:0;padding:0;}
-body{font-family:'Nunito',sans-serif;color:var(--ink);padding:24px 16px 90px;min-height:100vh;
+body{font-family:'Nunito',sans-serif;color:var(--ink);padding:44px 16px 90px;min-height:100vh;
   background:radial-gradient(circle at 10% 6%,rgba(168,214,0,.10),transparent 40%),
   radial-gradient(circle at 92% 96%,rgba(18,204,204,.10),transparent 42%),var(--bg);
   -webkit-font-smoothing:antialiased;}
@@ -332,6 +332,25 @@ input[disabled],select.pay-locked{opacity:.65;cursor:not-allowed;}
 .reset-sched-btn:hover{color:var(--ink);}
 .resched-note{margin-top:12px;font-size:.85rem;font-weight:700;color:var(--orange);}
 
+/* DUPR level (Standard DUPR or DUPR+) */
+.gate-chip{display:flex;width:fit-content;align-items:center;margin:8px 0 2px;padding:4px 11px;border-radius:99px;
+  background:#efe6ff;color:#5a00d6;font-weight:800;font-size:.78rem;letter-spacing:.02em;box-shadow:var(--clay-sm);}
+.gate-now{display:flex;align-items:center;gap:12px;margin-bottom:14px;font-weight:700;}
+.gate-now small{display:block;color:var(--muted);font-weight:700;font-size:.82rem;}
+.gate-pill{font-family:'Fredoka',sans-serif;font-weight:700;font-size:.9rem;padding:7px 14px;border-radius:99px;background:var(--surface-2);box-shadow:var(--clay-sm);color:var(--ink);white-space:nowrap;}
+.gate-pill.premium{background:#efe6ff;color:#5a00d6;}
+.gate-group{margin:0 0 14px;padding:0;border:none;}
+.gate-group legend{font-weight:800;font-size:.8rem;color:var(--muted);margin-bottom:8px;padding:0;}
+.gate-opts{display:flex;flex-wrap:wrap;gap:10px;}
+.gate-opt{position:relative;}
+.gate-opt input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer;margin:0;}
+.gate-opt span{display:block;padding:11px 18px;border-radius:var(--r-sm);background:var(--surface-2);box-shadow:var(--clay-sm);
+  font-family:'Nunito',sans-serif;font-weight:800;font-size:.92rem;color:var(--ink);}
+.gate-opt input:checked + span{background:linear-gradient(135deg,var(--lime),var(--lime-deep));color:#10200f;}
+.gate-opt input:focus-visible + span{outline:3px solid rgba(18,204,204,.5);outline-offset:2px;}
+.gate-opt input:disabled + span{opacity:.6;}
+.gate-note{margin-top:12px;font-size:.84rem;font-weight:700;color:var(--muted);line-height:1.5;}
+
 /* Venues (away nights) */
 .venue-chip{display:flex;width:fit-content;align-items:center;gap:7px;margin:8px 0 2px;padding:4px 11px 4px 4px;border-radius:99px;
   background:#e3f7f7;color:#0a6f6f;font-weight:800;font-size:.8rem;box-shadow:var(--clay-sm);max-width:100%;}
@@ -510,7 +529,7 @@ const PBA=(function(){
    +'.pba-link{display:block;margin:12px auto 0;background:none;border:none;color:#2c6a73;font-weight:800;font-size:.85rem;cursor:pointer;text-decoration:underline;font-family:inherit}'
    +'.pba-qr{display:block;margin:0 auto 10px;width:190px;height:190px;background:#fff;border-radius:12px;padding:6px;box-sizing:border-box}'
    +'.pba-sec{font:700 .8rem/1.3 ui-monospace,Menlo,monospace;background:#fff;border:1px dashed #cfd8cc;border-radius:10px;padding:8px 10px;word-break:break-all;margin:0 0 12px;text-align:center}'
-   +'.pba-chip{position:fixed;right:10px;bottom:10px;z-index:90;display:flex;gap:8px;align-items:center;font:800 11px Nunito,sans-serif;background:#1c2a1f;color:#fff;border-radius:9px;padding:6px 10px;opacity:.85}'
+   +'.pba-chip{position:absolute;right:10px;top:8px;z-index:90;display:flex;gap:8px;align-items:center;font:800 11px Nunito,sans-serif;background:#1c2a1f;color:#fff;border-radius:9px;padding:6px 10px;opacity:.85}'
    +'.pba-chip button{background:none;border:none;color:#a8d600;font:800 11px Nunito,sans-serif;cursor:pointer;padding:0;text-decoration:underline}';
   document.head.appendChild(css);
 
@@ -708,8 +727,38 @@ const PBA=(function(){
     const c=client(); if(c) c.auth.getSession().then(r=>{ who=r.data&&r.data.session?r.data.session.user.email:null; chip(); }); else chip();
   });
 
+  /* Call a Supabase Edge Function as the signed-in admin. A missing authenticator code opens the code prompt and the call is retried. */
+  async function edge(slug,payload,opts){
+    opts=opts||{}; const c=client();
+    if(!c) return {ok:false,error:'Sign-in could not load.',code:'nosignin'};
+    let refreshed=false;
+    for(let n=0;n<4;n++){
+      let t=await token();
+      if(!t){
+        if(opts.silent) return {ok:false,error:'Sign in with your admin account to use this.',code:'nosignin'};
+        const msg=lastMsg; lastMsg='';
+        await box(signInOverlay(msg));
+        t=await token(); if(!t) continue;
+      }
+      let res=null, j=null;
+      try{
+        res=await _f(PBA_SB_URL+'/functions/v1/'+slug,{method:'POST',headers:{'Content-Type':'application/json',apikey:PBA_SB_KEY,Authorization:'Bearer '+t},body:JSON.stringify(payload)});
+        j=await res.json();
+      }catch(e){ return {ok:false,error:'Could not reach the server.',code:'network'}; }
+      if(res.status===403&&j&&j.needMfa){ if(!(await box(codeOverlay()))) return {ok:false,error:'Cancelled.',code:'cancelled'}; continue; }
+      if(res.status===401){
+        if(!refreshed){ refreshed=true; try{ await c.auth.refreshSession(); }catch(e){} continue; }
+        if(opts.silent) return {ok:false,error:'Your sign-in has expired. Sign in again.',code:'nosignin'};
+        try{ await c.auth.signOut(); }catch(e){} lastMsg='Your sign-in has expired. Please sign in again.'; continue;
+      }
+      return j||{ok:false,error:'Unexpected reply.'};
+    }
+    return {ok:false,error:'Could not complete the request.'};
+  }
+
   return {
     install:install,
+    edge:edge,
     // Ask for the authenticator code (used by "Unlock slips"). Resolves true when verified.
     needCode:async ()=>{ const c=client(); if(!c) return false; return box(codeOverlay()); },
     signedIn:async ()=>!!(await token()),
@@ -799,6 +848,7 @@ async function loadDashboard(){
     if(CURRENT_DETAIL_KEY && document.getElementById('screenDetail').classList.contains('active')){
       renderDetail(); // keep an open detail view fresh after a manual Reload
     }
+    loadGate(false);
   }catch(e){
     document.getElementById('catGrid2').innerHTML='<div class="loading">Could not load data. Check URL and try Reload.</div>';
   }
@@ -900,6 +950,7 @@ function renderCardGrid(){
       <div class="card2-title">${c.label}</div>
       <div class="card2-meta"><b>${dayAbbrev(c.dayName)} · ${c.date}</b><br>${c.time}</div>
       ${venueChipHtml(c)}
+      ${gateChipHtml(key)}
       <div class="card2-rule">${ruleText(c)}</div>
       <div class="card2-bottom">
         ${otpHtml}
@@ -950,6 +1001,7 @@ function renderDetail(){
   if(hb){ const d=document.createElement('div'); d.innerHTML=hb; container.appendChild(d.firstChild); }
   container.appendChild(buildScheduleEditor(key,c));
   container.appendChild(buildVenueEditor(key,c));
+  container.appendChild(buildGateEditor(key,c));
   const card=buildCatCard(key);
   card.id='catcard-'+key;
   container.appendChild(card);
@@ -2286,6 +2338,92 @@ function openPostWhatsApp(){
   window.open(url,'_blank','noopener');
 }
 
+
+/* ============================================================
+   DUPR LEVEL (Standard DUPR or DUPR+)
+   Each event type has a standing level that new weeks inherit; one week of
+   one event can differ. Stored in Supabase through the event-dupr-gate
+   function (admin sign-in; changes need the authenticator code). It is
+   saved now and starts to apply at registration once Login with DUPR is live.
+   ============================================================ */
+let GATE=null, GATE_WEEK=null;
+function gateName(g){ return g==='premium'?'DUPR+':'Standard DUPR'; }
+function gateFor(key){ return (GATE&&GATE.ok&&GATE_WEEK===(DASH&&DASH.week)&&GATE.events)?(GATE.events[key]||null):null; }
+function gateChipHtml(key){ const g=gateFor(key); return (g&&g.gate==='premium')?'<div class="gate-chip" title="Players need DUPR+ for this event">DUPR+ only</div>':''; }
+async function loadGate(interactive){
+  if(!DASH) return;
+  const wk=DASH.week;
+  const out=await PBA.edge('event-dupr-gate',{action:'overview',week:wk},{silent:!interactive});
+  if(!DASH||DASH.week!==wk) return;   // the week changed while this was loading
+  GATE=(out&&out.ok)?out:{ok:false,error:(out&&out.error)||'The DUPR level could not be loaded.'};
+  GATE_WEEK=wk;
+  renderCardGrid();
+  if(CURRENT_DETAIL_KEY && document.getElementById('screenDetail').classList.contains('active')) renderDetail();
+}
+function buildGateEditor(key,c){
+  const wrap=document.createElement('div'); wrap.className='sched-editor'; wrap.id='gateEditor';
+  const g=gateFor(key);
+  if(!GATE||GATE_WEEK!==DASH.week){
+    wrap.innerHTML='<h3>DUPR level</h3><div class="gate-note" style="margin-top:0;">Loading…</div>';
+    return wrap;
+  }
+  if(!GATE.ok){
+    wrap.innerHTML='<h3>DUPR level</h3><div class="gate-note" style="margin-top:0;">'+esc2(GATE.error)+'</div>'
+      +'<div class="sched-row" style="margin-top:12px;"><button class="reset-sched-btn" type="button" onclick="loadGate(true)">Sign in and load</button></div>';
+    return wrap;
+  }
+  if(!g){
+    wrap.innerHTML='<h3>DUPR level</h3><div class="gate-note" style="margin-top:0;">This event is not in the database for this week yet. It appears within a few minutes of being set up.</div>';
+    return wrap;
+  }
+  const standing='Standing setting for '+esc2(c.label)+': '+gateName(g.default);
+  const now='<div class="gate-now"><span class="gate-pill'+(g.gate==='premium'?' premium':'')+'">'+gateName(g.gate)+'</span><div>'
+    +(g.overridden?'This week only':'Standing setting')+'<small>'+(g.overridden?standing:(g.gate==='premium'?'Players need a DUPR+ subscription':'Any player with a DUPR account'))+'</small></div></div>';
+  const note=GATE.enforced
+    ? 'Players need this level to register.'
+    : 'Saved now. It starts to apply at registration once Login with DUPR is live. Players do not see it yet.';
+  if(!GATE.editable){
+    wrap.innerHTML='<h3>DUPR level</h3>'+now+'<div class="gate-note" style="margin-top:0;font-style:italic;">The level can only be changed for the current week and the next week.</div>';
+    return wrap;
+  }
+  const lv=(v)=>'<label class="gate-opt"><input type="radio" name="gateLevel" value="'+v+'"'+(g.gate===v?' checked':'')+'><span>'+gateName(v)+'</span></label>';
+  const sc=(v,t,on)=>'<label class="gate-opt"><input type="radio" name="gateScope" value="'+v+'"'+(on?' checked':'')+'><span>'+t+'</span></label>';
+  wrap.innerHTML='<h3>DUPR level</h3>'+now
+    +'<fieldset class="gate-group"><legend>Who can enter</legend><div class="gate-opts">'+lv('basic')+lv('premium')+'</div></fieldset>'
+    +'<fieldset class="gate-group"><legend>Apply to</legend><div class="gate-opts">'+sc('standing','Every week from now on',!g.overridden)+sc('week','This week only',g.overridden)+'</div></fieldset>'
+    +'<div class="sched-row"><button class="save-sched-btn" id="saveGateBtn" type="button" onclick="saveGate()">Save</button>'
+    +(g.overridden?'<button class="reset-sched-btn" type="button" onclick="resetGate()">Back to standing setting</button>':'')+'</div>'
+    +'<div class="gate-note">'+note+'</div>';
+  return wrap;
+}
+async function postGate(payload){
+  const btn=document.getElementById('saveGateBtn'); if(btn){ btn.disabled=true; btn.textContent='Saving…'; }
+  const out=await PBA.edge('event-dupr-gate',Object.assign({action:'set'},payload));
+  if(btn){ btn.disabled=false; btn.textContent='Save'; }
+  if(out&&out.ok){ await loadGate(true); return out; }
+  if(!(out&&out.code==='cancelled')) toast((out&&out.error)||'Could not save');
+  return null;
+}
+async function saveGate(){
+  const key=CURRENT_DETAIL_KEY, c=DASH.categories[key], g=gateFor(key); if(!g) return;
+  const lv=(document.querySelector('input[name=gateLevel]:checked')||{}).value;
+  const scope=(document.querySelector('input[name=gateScope]:checked')||{}).value;
+  if(!lv||!scope) return;
+  const nochange = scope==='standing' ? (lv===g.default && !g.overridden) : (lv===g.gate && g.overridden) || (lv===g.default && !g.overridden);
+  if(nochange){ toast('No change'); return; }
+  const msg = scope==='standing'
+    ? 'Make '+c.label+' '+gateName(lv)+' every week from now on?\n\nThis week and every later week follow it, except weeks you set separately.'
+    : 'Make '+c.label+' '+gateName(lv)+' for '+weekLabelFor(DASH.week)+' only?\n\nIt goes back to the standing setting ('+gateName(g.default)+') the week after.';
+  if(!confirm(msg)) return;
+  const out=await postGate({event_key:key,gate:lv,scope:scope==='standing'?'standing':'week',week:DASH.week});
+  if(out) toast(c.label+' is '+gateName(out.gate)+(scope==='standing'?' every week':' this week'));
+}
+async function resetGate(){
+  const key=CURRENT_DETAIL_KEY, c=DASH.categories[key], g=gateFor(key); if(!g) return;
+  if(!confirm('Put '+c.label+' back to the standing setting ('+gateName(g.default)+') for '+weekLabelFor(DASH.week)+'?')) return;
+  const out=await postGate({event_key:key,scope:'reset',week:DASH.week});
+  if(out) toast(c.label+' is back to '+gateName(out.gate));
+}
 
 /* ======================== Event / week hold ======================== */
 function isEditableWeekClient(){ return DASH && (DASH.week===DASH.currentWeek || DASH.week===DASH.registrationWeek); }
