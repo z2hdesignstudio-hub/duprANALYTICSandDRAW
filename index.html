@@ -351,6 +351,50 @@ input[disabled],select.pay-locked{opacity:.65;cursor:not-allowed;}
 .gate-opt input:disabled + span{opacity:.6;}
 .gate-note{margin-top:12px;font-size:.84rem;font-weight:700;color:var(--muted);line-height:1.5;}
 
+/* DUPR corrections (fix or take back a match already sent to DUPR) */
+.corr-sheet{max-width:780px;}
+.corr-ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:2px 0 14px;}
+.corr-ctl .segg button{padding:9px 14px;font-size:.9rem;}
+.corr-stats{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 6px;}
+.corr-stat{font-weight:800;font-size:.8rem;padding:6px 12px;border-radius:99px;background:var(--surface-2);box-shadow:var(--clay-sm);color:var(--muted);}
+.corr-stat b{color:var(--ink);font-family:'Fredoka',sans-serif;font-size:.95rem;margin-right:2px;}
+.corr-h{font-family:'Fredoka',sans-serif;font-weight:600;font-size:1.02rem;margin:20px 0 4px;}
+.corr-hint{font-size:.82rem;font-weight:700;color:var(--muted);margin-bottom:10px;line-height:1.45;}
+.corr-list{display:flex;flex-direction:column;gap:10px;}
+.corr-row{padding:12px 14px;border-radius:var(--r-sm);background:var(--surface-2);box-shadow:var(--clay-sm);}
+.corr-top{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;}
+.corr-txt{flex:1;min-width:220px;font-weight:800;line-height:1.35;}
+.corr-txt small{display:block;color:var(--muted);font-weight:700;font-size:.82rem;margin-top:2px;}
+.corr-score{margin-top:6px;font-weight:700;font-size:.92rem;}
+.corr-score b{font-family:'Fredoka',sans-serif;font-size:1rem;}
+.corr-why{margin-top:6px;font-weight:700;font-size:.88rem;color:#8a4a00;}
+.corr-act{display:flex;gap:8px;flex-wrap:wrap;}
+.corr-btn{font-family:'Fredoka',sans-serif;font-weight:600;font-size:.85rem;border:none;border-radius:var(--r-sm);padding:8px 14px;min-height:40px;cursor:pointer;
+  color:#fff;background:linear-gradient(135deg,var(--lime),var(--lime-deep));box-shadow:var(--clay-sm);}
+.corr-btn:hover:not(:disabled){transform:translateY(-2px);}
+.corr-btn:disabled{opacity:.55;cursor:not-allowed;transform:none;}
+.corr-btn.del{background:#ffe1ef;color:#b0125f;}
+.corr-btn.alt{background:var(--surface);color:var(--ink);}
+.corr-btn:focus-visible,.corr-find:focus-visible{outline:3px solid rgba(18,204,204,.55);outline-offset:2px;}
+.corr-panel{margin-top:12px;padding:14px;border-radius:var(--r-sm);background:var(--surface);box-shadow:var(--clay-in);}
+.corr-panel p{font-weight:700;font-size:.9rem;line-height:1.5;margin-bottom:10px;}
+.corr-panel .sched-field{margin-bottom:10px;}
+.corr-panel textarea,.corr-find{width:100%;font-family:'Nunito',sans-serif;font-weight:700;font-size:.95rem;color:var(--ink);padding:11px 14px;border:none;
+  border-radius:var(--r-sm);background:var(--surface-2);box-shadow:var(--clay-in);outline:none;resize:vertical;}
+.corr-err{margin:0 0 10px;padding:10px 12px;border-radius:var(--r-sm);background:#ffe1ef;color:#8f0e4c;font-weight:800;font-size:.86rem;line-height:1.45;}
+.corr-err.warn{background:#fff3d6;color:#6b4a00;}
+.corr-pbtns{display:flex;gap:8px;flex-wrap:wrap;}
+.corr-empty{padding:16px;border-radius:var(--r-sm);background:var(--surface-2);box-shadow:var(--clay-in);font-weight:700;font-size:.92rem;color:var(--muted);line-height:1.5;}
+.corr-fold{margin-top:18px;}
+.corr-fold>summary{cursor:pointer;font-family:'Fredoka',sans-serif;font-weight:600;font-size:1rem;padding:8px 0;}
+.corr-fold>summary:focus-visible{outline:3px solid rgba(18,204,204,.55);outline-offset:2px;border-radius:6px;}
+.corr-log{padding:10px 12px;border-radius:var(--r-sm);background:var(--surface-2);box-shadow:var(--clay-sm);font-weight:700;font-size:.88rem;line-height:1.45;}
+.corr-log small{display:block;color:var(--muted);font-weight:700;font-size:.8rem;}
+.corr-tag{display:inline-block;margin-left:6px;padding:2px 9px;border-radius:99px;font-size:.74rem;font-weight:800;background:#d6f0c2;color:#3a6b00;}
+.corr-tag.failed{background:#ffe1ef;color:#8f0e4c;}
+.corr-tag.unknown{background:#fff3d6;color:#6b4a00;}
+@media (max-width:520px){ .corr-act{width:100%;} .corr-act .corr-btn{flex:1;} .msheet.corr-sheet{padding:22px 16px;} }
+
 /* Venues (away nights) */
 .venue-chip{display:flex;width:fit-content;align-items:center;gap:7px;margin:8px 0 2px;padding:4px 11px 4px 4px;border-radius:99px;
   background:#e3f7f7;color:#0a6f6f;font-weight:800;font-size:.8rem;box-shadow:var(--clay-sm);max-width:100%;}
@@ -412,6 +456,7 @@ input[disabled],select.pay-locked{opacity:.65;cursor:not-allowed;}
       <button type="button" class="hold-btn" id="holdWeekBtn" onclick="toggleWeekHold()">Pause week</button>
       <button type="button" class="post-btn" id="postUpdateBtn" onclick="openPostUpdate()">Post update</button>
       <button type="button" class="post-btn" id="venuesBtn" onclick="openVenues()">Venues</button>
+      <button type="button" class="post-btn" id="duprCorrBtn" onclick="openCorrections()">DUPR corrections</button>
       <button type="button" role="switch" aria-checked="false" class="early-switch" id="earlyOpenBtn" onclick="toggleEarlyOpen()">
         <span class="es-text"><b>Open next week early</b><small id="earlyOpenHint">Loading…</small></span>
         <span class="es-track"><span class="es-knob"></span></span>
@@ -460,6 +505,11 @@ input[disabled],select.pay-locked{opacity:.65;cursor:not-allowed;}
 <!-- Venues list (away nights): add once, then pick per event -->
 <div class="modal" id="venuesModal" onclick="if(event.target===this)closeVenues()">
   <div class="msheet" id="venuesSheet"></div>
+</div>
+
+<!-- DUPR corrections: fix or take back a match already sent to DUPR -->
+<div class="modal" id="corrModal" onclick="if(event.target===this)closeCorrections()">
+  <div class="msheet corr-sheet" id="corrSheet" role="dialog" aria-modal="true" aria-labelledby="corrTitle"></div>
 </div>
 
 <!-- Draw config popup -->
@@ -2491,6 +2541,183 @@ async function toggleWeekHold(){
       toast(t); await loadDashboard();
     }else toast(out.error||'Could not update');
   }catch(e){ toast('Network error'); }
+}
+
+/* ============================================================
+   DUPR CORRECTIONS
+   Fix a result that was already sent to DUPR (score or players changed since),
+   take a match back from DUPR, or send a taken-back match again. All of it goes
+   through the dupr-submit function: admin sign-in, authenticator code for any
+   change, a written reason, and the submitting admin's DUPR role is checked by
+   the server. Nothing here reaches DUPR until DUPR has approved the integration.
+   ============================================================ */
+let CORR={env:'test',span:2,data:null,log:null,error:null,loading:false,open:null,find:'',findOpen:false,logOpen:false,seq:0};
+const CORR_FIELDS={score:'score',players:'players',date:'date',event:'event name',bracket:'stage',format:'format',location:'location',clubId:'club'};
+function corrEnv(){ return CORR.env==='live'?'prod':'uat'; }
+function corrWeeks(){ const to=(DASH&&(DASH.currentWeek||DASH.week))||1; return {from:Math.max(1,to-CORR.span+1),to:to}; }
+function corrStage(s){ s=String(s||'').replace(/_/g,' ').trim(); return s?s.charAt(0).toUpperCase()+s.slice(1):'Match'; }
+function corrIssue(s){
+  s=String(s||''); const i=s.indexOf(':'); const k=(i>-1?s.slice(0,i):s).trim(); const rest=i>-1?s.slice(i+1).trim():'';
+  const m={deleted_on_dupr:'Deleted from DUPR',not_done:'The match is not marked as finished',no_score:'No score recorded',tied_score:'The score is tied',negative_score:'A score is below zero',
+    missing_team:'A team is missing',wrong_player_count:'Wrong number of players',same_player_twice:'A player appears twice',missing_dupr_id:'No DUPR ID for',not_connected_via_sso:'Not connected through DUPR login:'};
+  return (m[k]||k.replace(/_/g,' '))+(rest?' '+rest:'');
+}
+function corrScore(a,b){ return (a==null?'?':a)+'-'+(b==null?'?':b); }
+function corrTeams(m){ const t=m.teams||{a:[],b:[]}; const j=a=>(a&&a.length)?a.map(esc2).join(' and '):'Unknown'; return j(t.a)+' vs '+j(t.b); }
+function corrFindMatch(id){
+  const d=CORR.data; if(!d) return null;
+  for(const k of ['changed','attention','deleted','sent']){ const f=(d[k]||[]).find(x=>x.match_id===id); if(f) return f; }
+  return null;
+}
+function openCorrections(){
+  if(!DASH){ toast('Still loading, try again in a moment'); return; }
+  CORR.open=null; CORR.find=''; document.getElementById('corrModal').classList.add('show');
+  renderCorrections(); const h=document.getElementById('corrTitle'); if(h) h.focus();
+  loadCorrections(true);
+}
+function closeCorrections(){ CORR.open=null; CORR.seq++; document.getElementById('corrModal').classList.remove('show'); }
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&document.getElementById('corrModal').classList.contains('show')&&!(CORR.open&&CORR.open.busy)) closeCorrections(); });
+function corrSetEnv(v){ if(CORR.env===v) return; CORR.env=v; CORR.open=null; CORR.data=null; CORR.log=null; loadCorrections(true); }
+function corrSetSpan(n){ if(CORR.span===n) return; CORR.span=n; CORR.open=null; CORR.data=null; loadCorrections(true); }
+async function loadCorrections(interactive){
+  const my=++CORR.seq; CORR.loading=true; CORR.error=null; renderCorrections();
+  const w=corrWeeks();
+  const out=await PBA.edge('dupr-submit',{action:'changes',from_week:w.from,to_week:w.to,environment:corrEnv()},{silent:!interactive});
+  if(my!==CORR.seq) return;
+  if(!out||!out.summary){ CORR.data=null; CORR.error=corrErrorText(out); CORR.loading=false; renderCorrections(); return; }
+  CORR.data=out;
+  const lg=await PBA.edge('dupr-submit',{action:'log',environment:corrEnv()},{silent:true});
+  if(my!==CORR.seq) return;
+  CORR.log=(lg&&Array.isArray(lg.entries))?lg.entries:[];
+  CORR.loading=false; renderCorrections();
+}
+function corrErrorText(out){
+  const e=(out&&out.error)||'';
+  if(!out) return 'No answer from the server. Try again.';
+  if(/not configured yet/i.test(e)) return 'DUPR is not connected yet, so nothing can be changed there. Nothing was sent.';
+  if(/switched off/i.test(e)) return 'Live DUPR is switched off for now. Nothing was sent.';
+  if(out.code==='nosignin') return 'Sign in with your admin account to use this.';
+  return e||'Could not complete the request.';
+}
+function corrRow(kind,m){
+  const id=esc2(m.match_id), o=(CORR.open&&CORR.open.id===m.match_id)?CORR.open:null;
+  let extra='', acts='';
+  if(kind==='changed'){
+    const others=(m.fields||[]).filter(f=>f!=='score').map(f=>CORR_FIELDS[f]||f);
+    extra='<div class="corr-score">Sent to DUPR: <b>'+corrScore(m.before&&m.before.score_a,m.before&&m.before.score_b)+'</b>. Now: <b>'+corrScore(m.after&&m.after.score_a,m.after&&m.after.score_b)+'</b>'
+      +(others.length?'. Also changed: '+esc2(others.join(', ')):'')+'</div>';
+    acts='<button type="button" class="corr-btn" onclick="corrAsk(\'update\',\''+id+'\')">Send correction</button>'
+        +'<button type="button" class="corr-btn del" onclick="corrAsk(\'delete\',\''+id+'\')">Delete from DUPR</button>';
+  }else if(kind==='attention'){
+    extra='<div class="corr-why">'+((m.issues&&m.issues.length)?m.issues.map(corrIssue).map(esc2).join('. '):'No longer meets the rules for sending')+'</div>';
+    acts='<button type="button" class="corr-btn del" onclick="corrAsk(\'delete\',\''+id+'\')">Delete from DUPR</button>';
+  }else if(kind==='deleted'){
+    extra='<div class="corr-score">Last score: <b>'+corrScore(m.score&&m.score[0],m.score&&m.score[1])+'</b>. It is not on DUPR now.</div>';
+    acts='<button type="button" class="corr-btn" onclick="corrAsk(\'reopen\',\''+id+'\')">Send again</button>';
+  }else{
+    extra='<div class="corr-score">Score: <b>'+corrScore(m.score&&m.score[0],m.score&&m.score[1])+'</b></div>';
+    acts='<button type="button" class="corr-btn del" onclick="corrAsk(\'delete\',\''+id+'\')">Delete from DUPR</button>';
+  }
+  let panel='';
+  if(o){
+    const lab={update:'Send correction',delete:'Delete from DUPR',reopen:'Send again'}[o.action];
+    const what= o.action==='update' ? 'Send the corrected result to DUPR for <b>'+corrTeams(m)+'</b>: '+corrScore(m.before&&m.before.score_a,m.before&&m.before.score_b)+' becomes '+corrScore(m.after&&m.after.score_a,m.after&&m.after.score_b)+'.'
+      : o.action==='delete' ? 'Remove <b>'+corrTeams(m)+'</b> from DUPR. You can send it again later with Send again.'
+      : 'Put <b>'+corrTeams(m)+'</b> back in the queue. It goes to DUPR as a new match the next time you submit.';
+    panel='<div class="corr-panel"><p>'+what+'</p>'
+      +'<div class="sched-field"><label for="corrReason">Reason (kept in the record with your name)</label>'
+      +'<textarea id="corrReason" rows="2" maxlength="500" placeholder="For example: the referee corrected the score" oninput="CORR.open.reason=this.value">'+esc2(o.reason||'')+'</textarea></div>'
+      +(o.err?'<div class="corr-err'+(o.warn?' warn':'')+'" role="alert">'+esc2(o.err)+'</div>':'')
+      +'<div class="corr-pbtns"><button type="button" class="corr-btn'+(o.action==='delete'?' del':'')+'" onclick="corrSubmit()"'+(o.busy?' disabled':'')+'>'+(o.busy?'Working…':lab)+'</button>'
+      +'<button type="button" class="corr-btn alt" onclick="corrCancel()"'+(o.busy?' disabled':'')+'>Cancel</button></div></div>';
+  }
+  return '<div class="corr-row" id="corr-'+id+'"><div class="corr-top"><div class="corr-txt">'+esc2(m.event)+', '+esc2(weekLabelFor(m.week))
+    +'<small>'+esc2(corrStage(m.stage))+' · '+esc2(m.code)+'</small><small>'+corrTeams(m)+'</small>'+extra+'</div>'
+    +(o?'':'<div class="corr-act">'+acts+'</div>')+'</div>'+panel+'</div>';
+}
+function corrSection(title,hint,kind,list){
+  if(!list||!list.length) return '';
+  return '<h3 class="corr-h">'+title+' ('+list.length+')</h3><div class="corr-hint">'+hint+'</div><div class="corr-list">'+list.map(m=>corrRow(kind,m)).join('')+'</div>';
+}
+// Sent matches not already shown under Changed or Needs attention (so no match appears twice)
+function corrFindPool(){
+  const d=CORR.data; if(!d) return [];
+  const above=new Set([].concat(d.changed||[],d.attention||[]).map(x=>x.match_id));
+  return (d.sent||[]).filter(m=>!above.has(m.match_id));
+}
+function corrFindHtml(){
+  const all=corrFindPool(); const q=CORR.find.trim().toLowerCase();
+  const hit=all.filter(m=>!q||[m.event,m.stage,m.code,'week '+m.week,((m.teams&&m.teams.a)||[]).join(' '),((m.teams&&m.teams.b)||[]).join(' ')].join(' ').toLowerCase().indexOf(q)>-1);
+  if(!all.length) return '<div class="corr-empty">'+(((CORR.data&&CORR.data.sent)||[]).length?'Every sent match in these weeks is already listed above.':'Nothing has been sent to DUPR in this period.')+'</div>';
+  if(!hit.length) return '<div class="corr-empty">No sent match fits that.</div>';
+  return '<div class="corr-list">'+hit.slice(0,25).map(m=>corrRow('sent',m)).join('')+'</div>'
+    +(hit.length>25?'<div class="corr-hint" style="margin-top:8px">Showing 25 of '+hit.length+'. Type a name, event or match code to narrow it down.</div>':'');
+}
+function corrRenderFind(){ const el=document.getElementById('corrFindList'); if(el) el.innerHTML=corrFindHtml(); }
+function corrLogHtml(){
+  const L=CORR.log||[]; if(!L.length) return '<div class="corr-empty">No corrections yet.</div>';
+  const act={update:'Score corrected',delete:'Deleted from DUPR',reopen:'Sent back to the queue'}, out={ok:'Done',failed:'Refused by DUPR',unknown:'No answer, check on DUPR'};
+  return '<div class="corr-list">'+L.map(e=>{
+    let when=''; try{ when=new Date(e.at).toLocaleString('en-GB',{timeZone:'Asia/Colombo',day:'numeric',month:'short',hour:'numeric',minute:'2-digit',hour12:true}); }catch(x){}
+    return '<div class="corr-log"><b>'+esc2(act[e.action]||e.action)+'</b><span class="corr-tag '+esc2(e.outcome)+'">'+esc2(out[e.outcome]||e.outcome)+'</span>'
+      +'<small>'+esc2(e.event||'Match')+(e.stage?', '+esc2(corrStage(e.stage)):'')+(e.dupr_match_code?' · DUPR '+esc2(e.dupr_match_code):'')+'</small>'
+      +'<small>'+esc2(when)+' by '+esc2(e.actor)+'</small>'
+      +(e.reason?'<small>Reason: '+esc2(e.reason)+'</small>':'')+(e.outcome!=='ok'&&e.message?'<small>'+esc2(e.message)+'</small>':'')+'</div>';
+  }).join('')+'</div>';
+}
+function renderCorrections(){
+  const sh=document.getElementById('corrSheet'); if(!sh) return;
+  const seg=(on,fn,label)=>'<button type="button" class="'+(on?'sel':'')+'" aria-pressed="'+(on?'true':'false')+'" onclick="'+fn+'">'+label+'</button>';
+  let body='';
+  const d=CORR.data;
+  if(CORR.error){
+    body='<div class="corr-err" role="alert">'+esc2(CORR.error)+'</div><div class="corr-pbtns"><button type="button" class="corr-btn" onclick="loadCorrections(true)">Sign in and load</button></div>';
+  }else if(!d){
+    body='<div class="corr-empty">Loading…</div>';
+  }else{
+    const s=d.summary||{};
+    const none=!(d.changed||[]).length&&!(d.attention||[]).length&&!(d.deleted||[]).length;
+    body='<div class="corr-stats" aria-label="Summary for these weeks">'
+      +'<span class="corr-stat"><b>'+(s.already_submitted||0)+'</b> sent to DUPR</span><span class="corr-stat"><b>'+(s.ready||0)+'</b> waiting to send</span>'
+      +'<span class="corr-stat"><b>'+(s.blocked||0)+'</b> blocked</span><span class="corr-stat"><b>'+(s.deleted_on_dupr||0)+'</b> deleted</span></div>'
+      +(CORR.loading?'<div class="corr-hint">Refreshing…</div>':'')
+      +corrSection('Changed since sent','Our records now hold a different result from the one DUPR has. Send the correction to bring DUPR in line.','changed',d.changed)
+      +corrSection('Needs attention','Already on DUPR, but the match no longer meets the rules for sending. Fix it first, or take it back from DUPR.','attention',d.attention)
+      +corrSection('Deleted from DUPR','Taken back from DUPR. Send again puts it back in the queue as a new match.','deleted',d.deleted)
+      +(none?'<div class="corr-empty" style="margin-top:14px">'+((s.already_submitted||0)>0?'Everything sent to DUPR in these weeks matches our records.':'Nothing has been sent to DUPR in these weeks yet, so there is nothing to correct.')+'</div>':'')
+      +'<details class="corr-fold" id="corrFindFold"'+(CORR.findOpen?' open':'')+' ontoggle="CORR.findOpen=this.open"><summary>Find a sent match ('+corrFindPool().length+')</summary>'
+      +'<div class="sched-field" style="margin:6px 0 10px"><label for="corrFind">Search by player, event, stage or match code</label><input type="text" id="corrFind" class="corr-find" value="'+esc2(CORR.find)+'" oninput="CORR.find=this.value;corrRenderFind()" autocomplete="off"></div>'
+      +'<div id="corrFindList">'+corrFindHtml()+'</div></details>'
+      +'<details class="corr-fold" id="corrLogFold"'+(CORR.logOpen?' open':'')+' ontoggle="CORR.logOpen=this.open"><summary>Recent corrections ('+((CORR.log||[]).length)+')</summary>'+corrLogHtml()+'</details>';
+  }
+  sh.innerHTML='<h2 id="corrTitle" tabindex="-1">DUPR corrections</h2>'
+    +'<div class="msub">Fix a result that was already sent to DUPR, or take a match back. Every change needs your reason and is kept in the record.</div>'
+    +'<div class="corr-ctl"><div class="segg" role="group" aria-label="Which DUPR">'+seg(CORR.env==='test',"corrSetEnv('test')",'Test mode')+seg(CORR.env==='live',"corrSetEnv('live')",'Live DUPR')+'</div>'
+    +'<div class="segg" role="group" aria-label="Which weeks">'+seg(CORR.span===1,'corrSetSpan(1)','This week')+seg(CORR.span===2,'corrSetSpan(2)','Last 2 weeks')+seg(CORR.span===5,'corrSetSpan(5)','Last 5 weeks')+'</div>'
+    +'<button type="button" class="hold-btn sm" onclick="loadCorrections(true)">Refresh</button></div>'
+    +(CORR.env==='live'?'<div class="hold-banner" role="note">Live DUPR. Changes here go to the real DUPR records.</div>':'')
+    +body+'<div class="mbtns"><button class="nav-arrow" type="button" onclick="closeCorrections()">Close</button></div>';
+  if(CORR.open&&!CORR.open.busy&&CORR.open.focus){ CORR.open.focus=false; const t=document.getElementById('corrReason'); if(t) t.focus(); }
+}
+function corrAsk(action,id){ CORR.open={id:id,action:action,reason:'',err:'',warn:false,busy:false,focus:true}; renderCorrections(); const r=document.getElementById('corr-'+id); if(r&&r.scrollIntoView) r.scrollIntoView({block:'nearest'}); }
+function corrCancel(){ CORR.open=null; renderCorrections(); }
+async function corrSubmit(){
+  const o=CORR.open; if(!o||o.busy) return; const m=corrFindMatch(o.id); if(!m){ CORR.open=null; renderCorrections(); return; }
+  const reason=(o.reason||'').trim();
+  if(reason.length<5){ o.err='Please write a short reason, at least 5 characters.'; o.warn=false; renderCorrections(); const t=document.getElementById('corrReason'); if(t) t.focus(); return; }
+  o.busy=true; o.err=''; renderCorrections();
+  const body={action:o.action,match_id:o.id,reason:reason,confirm:true,environment:corrEnv()};
+  if(o.action==='update') body.week=m.week;
+  const out=await PBA.edge('dupr-submit',body);
+  if(CORR.open!==o) return;   // closed while waiting
+  o.busy=false;
+  if(out&&out.ok){
+    CORR.open=null; toast(o.action==='update'?'Correction sent to DUPR':o.action==='delete'?'Match removed from DUPR':'Match is back in the queue');
+    await loadCorrections(false); return;
+  }
+  if(out&&out.code==='cancelled'){ renderCorrections(); return; }
+  o.err=corrErrorText(out); o.warn=!!(out&&out.outcome==='unknown'); renderCorrections();
+  if(out&&out.outcome==='unknown') loadCorrections(false);
 }
 
 function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
