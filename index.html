@@ -140,6 +140,13 @@ a.sliplink.none{color:var(--muted);box-shadow:none;background:none;cursor:defaul
 .hold-banner{background:#fff3d6;box-shadow:var(--clay-in);border-radius:var(--r-sm);padding:12px 16px;font-weight:700;
   font-size:.88rem;line-height:1.5;margin-bottom:14px;color:#6b4a00;}
 .hold-banner.done{background:var(--surface-2);color:var(--muted);}
+.saved-banner{background:var(--surface-2);box-shadow:var(--clay-in);border-radius:var(--r-sm);padding:11px 16px;font-weight:700;font-size:.86rem;line-height:1.5;margin:0 0 14px;color:var(--muted);display:flex;gap:10px;align-items:flex-start}
+.saved-banner>span:not(.sb-dot){flex:1 1 220px;min-width:0}
+.saved-banner.bad{background:#fff3d6;color:#6b4a00;flex-wrap:wrap;align-items:center}
+.saved-banner button{font:inherit;font-weight:800;border:0;border-radius:999px;padding:8px 16px;min-height:36px;cursor:pointer;background:var(--surface);box-shadow:var(--clay-out);color:inherit}
+.saved-banner .sb-dot{flex:none;margin-top:7px;width:10px;height:10px;border-radius:50%;background:currentColor;opacity:.5;animation:sbp 1s ease-in-out infinite}
+@keyframes sbp{0%,100%{opacity:.25}50%{opacity:.8}}
+@media (prefers-reduced-motion:reduce){.saved-banner .sb-dot{animation:none}}
 
 /* Draw config popup */
 .modal{position:fixed;inset:0;background:rgba(28,42,31,.6);backdrop-filter:blur(5px);
@@ -463,6 +470,7 @@ input[disabled],select.pay-locked{opacity:.65;cursor:not-allowed;}
       </button>
       <button class="reg-toggle-btn" id="regToggleBtn" onclick="toggleRegistrationOpen()">Registration: …</button>
     </div>
+    <div id="savedBanner" role="status" aria-live="polite"></div>
     <div class="grid2" id="catGrid2"></div>
   </section>
 
@@ -755,7 +763,7 @@ const PBA=(function(){
         if(j.needKey||j.needSignIn){
           if(cred.accessToken&&!refreshed){ refreshed=true; try{ await client().auth.refreshSession(); }catch(e){} continue; }
           if(cred.adminKey){ keyForget(); lastMsg='That admin key did not work.'; }
-          else { try{ await client().auth.signOut(); }catch(e){} lastMsg='Your sign-in has expired or could not be checked. Please sign in again, or use the admin key.'; }
+          else { try{ Object.keys(localStorage).filter(function(k){return k.indexOf('pb71_dash1_')===0;}).forEach(function(k){localStorage.removeItem(k);}); }catch(e){} try{ await client().auth.signOut(); }catch(e){} lastMsg='Your sign-in has expired or could not be checked. Please sign in again, or use the admin key.'; }
           continue;
         }
         return res;
@@ -770,7 +778,7 @@ const PBA=(function(){
     if(!who&&!k){ if(c) c.remove(); return; }
     if(!c){ c=el('div',{class:'pba-chip',id:'pba-chip'}); document.body.appendChild(c); }
     c.textContent=''; const t=el('span',{}); t.textContent=who?who:'Admin key'; const b=el('button',{type:'button',text:who?'Sign out':'Lock'});
-    b.onclick=async ()=>{ keyForget(); try{ sessionStorage.removeItem('pba_enrol_offered'); }catch(e){} try{ if(client()) await client().auth.signOut(); }catch(e){} location.reload(); };
+    b.onclick=async ()=>{ keyForget(); try{ Object.keys(localStorage).filter(function(k){return k.indexOf('pb71_dash1_')===0;}).forEach(function(k){localStorage.removeItem(k);}); }catch(e){} try{ sessionStorage.removeItem('pba_enrol_offered'); }catch(e){} try{ if(client()) await client().auth.signOut(); }catch(e){} location.reload(); };
     c.appendChild(t); c.appendChild(b);
   }
   window.addEventListener('DOMContentLoaded',()=>{
@@ -799,7 +807,7 @@ const PBA=(function(){
       if(res.status===401){
         if(!refreshed){ refreshed=true; try{ await c.auth.refreshSession(); }catch(e){} continue; }
         if(opts.silent) return {ok:false,error:'Your sign-in has expired. Sign in again.',code:'nosignin'};
-        try{ await c.auth.signOut(); }catch(e){} lastMsg='Your sign-in has expired. Please sign in again.'; continue;
+        try{ Object.keys(localStorage).filter(function(k){return k.indexOf('pb71_dash1_')===0;}).forEach(function(k){localStorage.removeItem(k);}); }catch(e){} try{ await c.auth.signOut(); }catch(e){} lastMsg='Your sign-in has expired. Please sign in again.'; continue;
       }
       return j||{ok:false,error:'Unexpected reply.'};
     }
@@ -815,6 +823,55 @@ const PBA=(function(){
   };
 })();
 PBA.install({backendUrl:BACKEND_URL,match:()=>true});
+
+/* ---- Saved copy of the dashboard: opens at once, then refreshes from the backend ----
+   Kept in this browser only, for 12 hours, and wiped when you sign out. Payment slip links and the
+   referee code are never saved. While the saved copy is on screen, changes are paused so nothing is
+   edited from an out-of-date row. */
+const DC={PREFIX:'pb71_dash1_',MAX_AGE:12*3600*1000,stale:false,seq:0};
+(function(){
+  const f=window.fetch;
+  window.fetch=function(url,o){
+    if(DC.stale&&typeof url==='string'&&url.indexOf(BACKEND_URL)===0&&o&&String(o.method||'').toUpperCase()==='POST'){
+      let a=''; try{ a=JSON.parse(o.body).action; }catch(e){}
+      if(a!=='viewBracketAdmin'&&a!=='exportDuprCsv'){
+        return Promise.resolve(new Response(JSON.stringify({ok:false,error:'Still loading the latest registrations. Please try again in a moment.'}),{status:200,headers:{'Content-Type':'application/json'}}));
+      }
+    }
+    return f.apply(this,arguments);
+  };
+})();
+function dcKey(wk){ return DC.PREFIX+(wk==null?'cur':wk); }
+function dcStore(d,asCurrent){
+  try{
+    if(!d||d.ok!==true||!d.categories) return;
+    const c=JSON.parse(JSON.stringify(d));
+    Object.keys(c.categories).forEach(function(k){ const x=c.categories[k]; x.otp=null; (x.rows||[]).forEach(function(r){ if(r.slip) r.slip='locked'; }); });
+    const rec=JSON.stringify({v:1,t:Date.now(),d:c});
+    localStorage.setItem(dcKey(c.week),rec);
+    if(asCurrent) localStorage.setItem(dcKey(null),rec);
+    const keys=Object.keys(localStorage).filter(function(k){return k.indexOf(DC.PREFIX)===0&&k!==dcKey(null);}).sort();
+    while(keys.length>4){ localStorage.removeItem(keys.shift()); }
+  }catch(e){}
+}
+function dcRead(wk){
+  try{
+    const raw=localStorage.getItem(dcKey(wk)); if(!raw) return null;
+    const rec=JSON.parse(raw);
+    if(!rec||rec.v!==1||typeof rec.t!=='number'||Date.now()-rec.t>DC.MAX_AGE||rec.t>Date.now()+60000) return null;
+    const d=rec.d; if(!d||d.ok!==true||typeof d.week!=='number'||!d.categories||typeof d.categories!=='object') return null;
+    if(wk!=null&&d.week!==wk) return null;
+    return {t:rec.t,d:d};
+  }catch(e){ return null; }
+}
+function dcBanner(kind,t){
+  const el=document.getElementById('savedBanner'); if(!el) return;
+  if(!kind){ el.innerHTML=''; return; }
+  const when=new Date(t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  el.innerHTML = kind==='loading'
+    ? '<div class="saved-banner"><span class="sb-dot"></span><span>Showing the copy saved at '+when+'. Getting the latest registrations. Changes are paused until it arrives.</span></div>'
+    : '<div class="saved-banner bad"><span>Could not get the latest registrations. This is the copy saved at '+when+', and changes are paused.</span><button type="button" onclick="loadDashboard()">Try again</button></div>';
+}
 
 /* ---- season labeling — mirrors Code.gs's SEASON_BOUNDARIES exactly.
    Only used to LABEL weeks; keep this table in sync with the backend
@@ -878,28 +935,45 @@ function sortedCategoryKeys(){
 }
 
 /* ======================== dashboard ======================== */
+function applyDash(){
+  updateEyebrow2(DASH.currentWeek!=null?DASH.currentWeek:DASH.week);
+  const weekLabel=weekLabelFor(DASH.week);
+  document.getElementById('welcome').innerHTML=
+    `Insights from the <span class="hl">${weekLabel}</span> of DUPR at PickleBee by 71`;
+  updateRegToggleBtn();
+  updateEarlyOpenBtn();
+  updatePostBtn();
+  updateHoldWeekBtn();
+  populateWeekDropdown();
+  renderCardGrid();
+  if(CURRENT_DETAIL_KEY && document.getElementById('screenDetail').classList.contains('active')){
+    renderDetail(); // keep an open detail view fresh after a manual Reload
+  }
+}
 async function loadDashboard(){
-  document.getElementById('catGrid2').innerHTML='<div class="loading">Loading registrations…</div>';
+  const seq=++DC.seq;
+  const asked=SELECTED_WEEK;
+  const saved=(!DASH||(asked!==null&&DASH.week!==asked))?dcRead(asked):null;
+  if(saved){
+    DASH=saved.d; DC.stale=true; applyDash(); dcBanner('loading',saved.t);
+  }else{
+    document.getElementById('catGrid2').innerHTML='<div class="loading">Loading registrations…</div>';
+  }
   try{
-    const weekParam = SELECTED_WEEK ? ('&week='+SELECTED_WEEK) : '';
+    const weekParam = asked ? ('&week='+asked) : '';
     const res=await fetch(BACKEND_URL+'?action=dashboard'+weekParam);
-    DASH=await res.json();
-    if(SELECTED_WEEK===null) SELECTED_WEEK=DASH.week; // first load — lock onto whatever the backend says is current
-    updateEyebrow2(DASH.currentWeek!=null?DASH.currentWeek:DASH.week);
-    const weekLabel=weekLabelFor(DASH.week);
-    document.getElementById('welcome').innerHTML=
-      `Insights from the <span class="hl">${weekLabel}</span> of DUPR at PickleBee by 71`;
-    updateRegToggleBtn();
-    updateEarlyOpenBtn();
-    updatePostBtn();
-    updateHoldWeekBtn();
-    populateWeekDropdown();
-    renderCardGrid();
-    if(CURRENT_DETAIL_KEY && document.getElementById('screenDetail').classList.contains('active')){
-      renderDetail(); // keep an open detail view fresh after a manual Reload
-    }
+    const fresh=await res.json();
+    if(seq!==DC.seq) return; // a newer request took over
+    if(saved&&(!fresh||fresh.ok!==true||!fresh.categories)) throw new Error('bad answer');
+    DASH=fresh; DC.stale=false; dcBanner(null);
+    if(SELECTED_WEEK===null) SELECTED_WEEK=DASH.week; // first load: lock onto whatever the backend says is current
+    dcStore(DASH,asked===null);
+    applyDash();
     loadGate(false);
   }catch(e){
+    if(seq!==DC.seq) return;
+    if(saved){ dcBanner('bad',saved.t); return; }
+    DC.stale=false;
     document.getElementById('catGrid2').innerHTML='<div class="loading">Could not load data. Check URL and try Reload.</div>';
   }
 }
@@ -1442,7 +1516,7 @@ async function resetSchedule(){
 async function refreshCard(key){
   try{
     const res=await fetch(BACKEND_URL+'?action=dashboard');
-    DASH=await res.json();
+    DASH=await res.json(); dcStore(DASH,false);
     if(CURRENT_DETAIL_KEY===key && document.getElementById('screenDetail').classList.contains('active')){
       renderDetail();
     }
