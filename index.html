@@ -351,6 +351,25 @@ input[disabled],select.pay-locked{opacity:.65;cursor:not-allowed;}
 .gate-opt input:disabled + span{opacity:.6;}
 .gate-note{margin-top:12px;font-size:.84rem;font-weight:700;color:var(--muted);line-height:1.5;}
 
+/* HIVE rules (missed weeks, minimum weeks, cutoffs) */
+.hive-sheet{max-width:640px;}
+.hive-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px;margin:4px 0 6px;}
+.hive-field label{display:block;font-weight:800;font-size:.82rem;margin-bottom:6px;color:var(--ink);}
+.hive-field input{width:100%;font-family:'Nunito',sans-serif;font-weight:800;font-size:1.05rem;color:var(--ink);padding:11px 14px;border:none;
+  border-radius:var(--r-sm);background:var(--surface-2);box-shadow:var(--clay-in);outline:none;}
+.hive-field input:focus-visible{outline:3px solid rgba(18,204,204,.5);outline-offset:2px;}
+.hive-field input.bad{box-shadow:var(--clay-in),0 0 0 2px #e0623a;}
+.hive-field small{display:block;margin-top:6px;color:var(--muted);font-weight:700;font-size:.76rem;line-height:1.4;}
+.hive-sum{margin:16px 0 4px;padding:14px 16px;border-radius:var(--r-sm);background:var(--surface-2);box-shadow:var(--clay-in);font-weight:700;font-size:.9rem;line-height:1.6;}
+.hive-sum h4{font-family:'Fredoka',sans-serif;font-weight:600;font-size:.95rem;margin:0 0 6px;}
+.hive-sum .hv{display:flex;justify-content:space-between;gap:12px;}
+.hive-sum .hv b{font-family:'Fredoka',sans-serif;font-weight:600;white-space:nowrap;}
+.hive-sum .hv b i{font-style:normal;color:var(--muted);font-weight:600;font-size:.8rem;margin-left:6px;}
+.hive-state{display:inline-block;font-family:'Fredoka',sans-serif;font-weight:700;font-size:.8rem;padding:5px 12px;border-radius:99px;background:var(--surface-2);box-shadow:var(--clay-sm);color:var(--muted);margin-left:8px;vertical-align:middle;}
+.hive-state.on{background:linear-gradient(135deg,var(--lime),var(--lime-deep));color:#10200f;}
+.hive-err{color:#c0451d;font-weight:800;font-size:.84rem;margin-top:10px;min-height:1.2em;}
+@media (max-width:520px){ .hive-grid{grid-template-columns:1fr;} .msheet.hive-sheet{padding:22px 16px;} }
+
 /* DUPR corrections (fix or take back a match already sent to DUPR) */
 .corr-sheet{max-width:780px;}
 .corr-ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:2px 0 14px;}
@@ -457,6 +476,7 @@ input[disabled],select.pay-locked{opacity:.65;cursor:not-allowed;}
       <button type="button" class="post-btn" id="postUpdateBtn" onclick="openPostUpdate()">Post update</button>
       <button type="button" class="post-btn" id="venuesBtn" onclick="openVenues()">Venues</button>
       <button type="button" class="post-btn" id="duprCorrBtn" onclick="openCorrections()">DUPR corrections</button>
+      <button type="button" class="post-btn" id="hiveRulesBtn" onclick="openHive()">HIVE rules</button>
       <button type="button" role="switch" aria-checked="false" class="early-switch" id="earlyOpenBtn" onclick="toggleEarlyOpen()">
         <span class="es-text"><b>Open next week early</b><small id="earlyOpenHint">Loading…</small></span>
         <span class="es-track"><span class="es-knob"></span></span>
@@ -510,6 +530,11 @@ input[disabled],select.pay-locked{opacity:.65;cursor:not-allowed;}
 <!-- DUPR corrections: fix or take back a match already sent to DUPR -->
 <div class="modal" id="corrModal" onclick="if(event.target===this)closeCorrections()">
   <div class="msheet corr-sheet" id="corrSheet" role="dialog" aria-modal="true" aria-labelledby="corrTitle"></div>
+</div>
+
+<!-- HIVE rules: missed weeks, minimum weeks, cutoffs -->
+<div class="modal" id="hiveModal" onclick="if(event.target===this)closeHive()">
+  <div class="msheet hive-sheet" id="hiveSheet" role="dialog" aria-modal="true" aria-labelledby="hiveTitle"></div>
 </div>
 
 <!-- Draw config popup -->
@@ -2731,6 +2756,121 @@ async function corrSubmit(){
   if(out&&out.code==='cancelled'){ renderCorrections(); return; }
   o.err=corrErrorText(out); o.warn=!!(out&&out.outcome==='unknown'); renderCorrections();
   if(out&&out.outcome==='unknown') loadCorrections(false);
+}
+
+/* ============================================================
+   HIVE RULES
+   Missed weeks cost points, a player needs a minimum number of weeks played to count
+   for the cutoff, and the Queens and Kings cutoffs. Stored in Supabase through the
+   hive-rules function (admin sign-in; saving needs the authenticator code). Websites 1
+   and 4 use the same numbers. A value of 0 switches that rule off. Changing a value
+   recalculates the whole season. Every change is recorded with who made it.
+   ============================================================ */
+const HIVE={seq:0,pseq:0,data:null,err:null,busy:false,timer:null,loading:false};
+const HIVE_FIELDS=[
+  ['missWeeks','Weeks missed in a row',0,52,'Missing this many published weeks in a row takes points off. 0 switches it off.'],
+  ['missPoints','Points taken off',0,1000,'Taken off each time a run of missed weeks is reached. 0 switches it off.'],
+  ['minWeeks','Minimum weeks played',0,52,'Weeks a player must play to count for the cutoff. 0 switches it off.'],
+  ['girlsCutoff','Queens cutoff',1,1000,'How many Queens go through.'],
+  ['boysCutoff','Kings cutoff',1,1000,'How many Kings go through.']
+];
+function hiveIsOn(r){ return !!(r&&((r.missWeeks>0&&r.missPoints>0)||r.minWeeks>0)); }
+function openHive(){
+  if(!DASH){ toast('Still loading, try again in a moment'); return; }
+  document.getElementById('hiveModal').classList.add('show');
+  renderHive(); const h=document.getElementById('hiveTitle'); if(h) h.focus();
+  loadHive(true);
+}
+function closeHive(){ if(HIVE.busy) return; HIVE.seq++; HIVE.pseq++; clearTimeout(HIVE.timer); document.getElementById('hiveModal').classList.remove('show'); }
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&document.getElementById('hiveModal').classList.contains('show')) closeHive(); });
+async function loadHive(interactive){
+  const my=++HIVE.seq; HIVE.loading=true; HIVE.err=null; renderHive();
+  const out=await PBA.edge('hive-rules',{action:'overview'},{silent:!interactive});
+  if(my!==HIVE.seq) return;
+  HIVE.loading=false;
+  if(out&&out.ok){ HIVE.data=out; HIVE.err=null; } else { HIVE.data=null; HIVE.err=(out&&out.error)||'The HIVE rules could not be loaded.'; }
+  renderHive();
+  if(HIVE.data) hivePreview();
+}
+function hiveRead(){
+  const vals={}; let err='';
+  HIVE_FIELDS.forEach(f=>{
+    const i=document.getElementById('hive_'+f[0]); if(!i) return;
+    const raw=String(i.value).trim(); const n=Number(raw);
+    const ok=raw!==''&&/^\d{1,4}$/.test(raw)&&n>=f[2]&&n<=f[3];
+    i.classList.toggle('bad',!ok);
+    if(!ok&&!err) err=f[1]+' must be a whole number from '+f[2]+' to '+f[3]+'.';
+    vals[f[0]]=n;
+  });
+  return {vals:vals,err:err};
+}
+function hiveChanged(vals){ const r=HIVE.data&&HIVE.data.rules; if(!r) return false; return HIVE_FIELDS.some(f=>vals[f[0]]!==r[f[0]]); }
+function hiveOnInput(){
+  const r=hiveRead(); const e=document.getElementById('hiveErr'); if(e) e.textContent=r.err;
+  const b=document.getElementById('hiveSaveBtn'); if(b) b.disabled=!!r.err||HIVE.busy||!hiveChanged(r.vals);
+  clearTimeout(HIVE.timer);
+  if(r.err) return;
+  HIVE.timer=setTimeout(hivePreview,350);
+}
+async function hivePreview(){
+  const r=hiveRead(); const box=document.getElementById('hiveSum'); if(!box||r.err||!HIVE.data) return;
+  const my=++HIVE.pseq;
+  const out=await PBA.edge('hive-rules',{action:'overview',rules:r.vals},{silent:true});
+  if(my!==HIVE.pseq) return;
+  const box2=document.getElementById('hiveSum'); if(!box2) return;
+  if(!(out&&out.ok&&out.proposedImpact)){ box2.innerHTML='<h4>What this would change</h4><div>The preview could not be loaded.</div>'; return; }
+  const p=out.proposedImpact, c=out.impact;
+  const row=(label,np,nc)=>'<div class="hv"><span>'+label+'</span><b>'+np+(np!==nc?'<i>now '+nc+'</i>':'')+'</b></div>';
+  box2.innerHTML='<h4>What this would change</h4>'
+    +'<div style="color:var(--muted);font-size:.8rem;margin-bottom:6px;">Worked out from the '+p.publishedWeeks+' published week'+(p.publishedWeeks===1?'':'s')+' so far (up to week '+p.latestWeek+').</div>'
+    +row('Players losing points',p.playersLosingPoints,c.playersLosingPoints)
+    +row('Points taken off in total',p.pointsRemoved,c.pointsRemoved)
+    +row('Longest run of missed weeks',p.longestMissedRun,c.longestMissedRun)
+    +row('Queens who qualify',p.qualifiedQueens,c.qualifiedQueens)
+    +row('Kings who qualify',p.qualifiedKings,c.qualifiedKings)
+    +row('Queens in the cutoff',p.inCutQueens,c.inCutQueens)
+    +row('Kings in the cutoff',p.inCutKings,c.inCutKings);
+}
+function hiveWhen(at){
+  try{ return new Date(at).toLocaleString('en-GB',{timeZone:'Asia/Colombo',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; }
+}
+function renderHive(){
+  const sh=document.getElementById('hiveSheet'); if(!sh) return;
+  const head='<h2 id="hiveTitle" tabindex="-1">HIVE rules'+(HIVE.data?'<span class="hive-state'+(hiveIsOn(HIVE.data.rules)?' on':'')+'">'+(hiveIsOn(HIVE.data.rules)?'On':'Off')+'</span>':'')+'</h2>'
+    +'<div class="msub">Missed weeks, the minimum weeks to qualify and the cutoffs. Websites 1 and 4 show the same numbers.</div>';
+  const close='<div class="mbtns"><button class="nav-arrow" type="button" onclick="closeHive()">Close</button></div>';
+  if(HIVE.loading&&!HIVE.data){ sh.innerHTML=head+'<div class="gate-note" style="margin-top:0;">Loading…</div>'+close; return; }
+  if(!HIVE.data){
+    sh.innerHTML=head+'<div class="gate-note" style="margin-top:0;">'+esc2(HIVE.err||'The HIVE rules could not be loaded.')+'</div>'
+      +'<div class="sched-row" style="margin-top:12px;"><button class="reset-sched-btn" type="button" onclick="loadHive(true)">Sign in and load</button></div>'+close;
+    return;
+  }
+  const r=HIVE.data.rules, lc=HIVE.data.lastChange;
+  const fields=HIVE_FIELDS.map(f=>'<div class="hive-field"><label for="hive_'+f[0]+'">'+f[1]+'</label>'
+    +'<input type="number" inputmode="numeric" min="'+f[2]+'" max="'+f[3]+'" step="1" id="hive_'+f[0]+'" value="'+Number(r[f[0]])+'" oninput="hiveOnInput()" onkeydown="if(event.key===\'Enter\'){event.preventDefault();hiveSave();}">'
+    +'<small>'+f[4]+'</small></div>').join('');
+  sh.innerHTML=head
+    +'<div class="hive-grid">'+fields+'</div>'
+    +'<div class="gate-note" style="margin-top:8px;">A missed week is a published week in which the player played no event, counted from the first week they played. Points never go below 0. Saving recalculates the whole season and updates Websites 1 and 4 straight away.</div>'
+    +'<div class="hive-sum" id="hiveSum"><h4>What this would change</h4><div>Loading…</div></div>'
+    +'<div class="hive-err" id="hiveErr" role="alert"></div>'
+    +'<div class="sched-row" style="margin-top:6px;"><button class="save-sched-btn" id="hiveSaveBtn" type="button" onclick="hiveSave()" disabled>Save</button>'
+    +'<button class="reset-sched-btn" type="button" onclick="loadHive(true)">Refresh</button></div>'
+    +'<div class="gate-note">'+(lc?'Last changed by '+esc2(lc.by)+(hiveWhen(lc.at)?' on '+esc2(hiveWhen(lc.at)):'')+'.':'No change has been saved yet.')+' Saving needs your authenticator code.</div>'
+    +close;
+}
+async function hiveSave(){
+  if(HIVE.busy||!HIVE.data) return;
+  const r=hiveRead(); if(r.err||!hiveChanged(r.vals)) return;
+  const old=HIVE.data.rules, v=r.vals;
+  const lines=HIVE_FIELDS.filter(f=>v[f[0]]!==old[f[0]]).map(f=>f[1]+': '+old[f[0]]+' to '+v[f[0]]);
+  if(!confirm('Save these HIVE rules?\n\n'+lines.join('\n')+'\n\nThe whole season is recalculated and Websites 1 and 4 change straight away.')) return;
+  HIVE.busy=true; const b=document.getElementById('hiveSaveBtn'); if(b){ b.disabled=true; b.textContent='Saving…'; }
+  const out=await PBA.edge('hive-rules',{action:'set',rules:v});
+  HIVE.busy=false;
+  if(out&&out.ok){ toast('HIVE rules saved'); await loadHive(true); return; }
+  if(b){ b.textContent='Save'; b.disabled=false; }
+  if(!(out&&out.code==='cancelled')){ const e=document.getElementById('hiveErr'); if(e) e.textContent=(out&&out.error)||'Could not save.'; }
 }
 
 function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
